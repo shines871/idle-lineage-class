@@ -1181,10 +1181,12 @@ function changeMap(force) {
     if (_changeTarget !== mapState.current && typeof npcClanOnLeaveBattleArea === 'function') npcClanOnLeaveBattleArea(!force);
     if (typeof giltasKeepOnLeave === 'function' && document.getElementById('map-select').value !== mapState.current) giltasKeepOnLeave();   // 🌑 v3.4.16 離開受詛咒聖地（回村/戰敗復活/切圖統一經此·helper 自帶地圖 gate）→ 吉爾塔斯 HP 保留判定＋提示
     mapState.current = document.getElementById('map-select').value;
+    if (mapState.current.startsWith('town_')) infernoClearField();   // 補給回村只清除戰場，保留討伐進度。
     if (!mapState.current.startsWith('town_')) player.lastBattleMap = mapState.current;   // 🔧 記住最後所在的戰鬥地圖，供村莊「出發」按鈕一鍵返回
     { let _c = mapRegionOf(mapState.current); if(_c) { if(!player.lastMapByCat) player.lastMapByCat = {}; player.lastMapByCat[_c] = mapState.current; } }   // 記住各「地區」分類最後到過的地圖（與下拉同鍵）
     mapState.mobs = [null, null, null, null, null];
     if (typeof _vfxClearAll === 'function') _vfxClearAll();   // 🎚️ v3.0.73 換地圖/回城：清掉上一張地圖尚在播放的死亡殘影等狩獵特效，避免蓋到村莊/新地圖介面
+    if (typeof _prefetchEncounter === 'function') _prefetchEncounter(mapState.current);
     state._kbRespawnAt = null;    // 🔧 離開/進入任何地圖即取消軍王之室未完成的復活倒數（避免殘留狀態）
     state._kbVictory = false;     // 🏛️ 進入新地圖一併清除未結算的全滅旗標（避免雙BOSS祭壇殘留誤觸發）
     mapState.forceBoss = false;   // 🔧 傳送戒指的必出BOSS僅在施放傳送的當下有效：換地圖即失效，需再次手動施放傳送術
@@ -1253,13 +1255,16 @@ function changeMap(force) {
         renderMobs();
     }
     syncMapSelectors();   // 切換完成後，同步分類選單與地圖選單為目前所在地圖
+    infernoUpdateHUD();
 }
 
 // ===== 🔮 席琳神殿：祈禱（席琳的世界 開關介面）=====
 function toggleSherineWorld() {
+    if (!infernoAtShrine()) return;
     if ((player.lv || 1) < 40) { logSys('<span class="text-red-400">等級未達 40，席琳對你的祈禱沒有回應。</span>'); return; }
     player.sherineWorld = !player.sherineWorld;
     if (player.sherineWorld) player.sherineMad = false;   // 🔮 互斥：開啟一般席琳 → 關閉瘋狂席琳
+    infernoStop();
     applySherineTheme();
     logSys(player.sherineWorld
         ? '<span class="c-sherine font-bold">【席琳的世界】已開啟。</span><span class="text-slate-400">漆黑的濃霧滲入大地……怪物變得更加兇猛，但報酬也更加豐厚。</span>'
@@ -1269,9 +1274,11 @@ function toggleSherineWorld() {
     let el = document.getElementById('interaction-content'); if (el) renderSherinePray(el);
 }
 function toggleSherineMad() {
+    if (!infernoAtShrine()) return;
     if ((player.lv || 1) < 40) { logSys('<span class="text-red-400">等級未達 40，席琳對你的祈禱沒有回應。</span>'); return; }
     player.sherineMad = !player.sherineMad;
     if (player.sherineMad) player.sherineWorld = false;   // 🔮 互斥：開啟瘋狂席琳 → 關閉一般席琳
+    infernoStop();
     applySherineTheme();
     logSys(player.sherineMad
         ? '<span class="c-sherine font-bold">【瘋狂的席琳世界】已開啟。</span><span class="text-red-400">大地染上猩紅的瘋狂……怪物的力量達到極致，報酬亦然。慎之。</span>'
@@ -1286,19 +1293,20 @@ function renderSherinePray(div) {
     let lvOk = (player.lv || 1) >= 40;
     div.innerHTML = `
         <div class="flex flex-col gap-3 p-1">
-            <div class="text-slate-300 text-sm leading-relaxed">席琳：旅人啊……是否願意凝視這個世界的另一面？（需等級 40 以上，可自由開啟/關閉；兩種世界互斥）</div>
+            <div class="text-slate-300 text-sm leading-relaxed">席琳：旅人啊……是否願意凝視這個世界的另一面？（需等級 40 以上，可自由開啟/關閉；煉獄需 65 級，三種模式互斥）</div>
             <div class="bg-slate-800/60 border ${on ? 'border-red-700' : 'border-slate-600'} rounded p-3 text-sm leading-relaxed">
                 <div class="font-bold mb-1 ${on ? 'c-sherine' : 'text-slate-200'}">席琳的世界：目前 ${on ? '<span class="text-red-300">開啟</span>' : '<span class="text-slate-400">關閉</span>'}</div>
-                <div class="text-slate-200 text-xs">怪物 HP×3、傷害×2、經驗/金錢×5，掉落×3，可能出現<span class="c-sherine font-bold">珍稀套裝裝備</span>與<span class="c-sherine font-bold">席琳結晶</span>。</div>
+                <div class="text-slate-200 text-xs">怪物 HP×3、傷害×2、經驗/金錢×5，掉落×3，可能出現<span class="c-sherine font-bold">祝福裝備</span>與<span class="c-sherine font-bold">席琳結晶</span>。</div>
             </div>
             <button class="btn py-3 text-base font-bold ${!lvOk ? 'bg-slate-600 border-slate-500 opacity-60 cursor-not-allowed' : (on ? 'bg-slate-700 hover:bg-slate-600 border-slate-500' : 'bg-red-800 hover:bg-red-700 border-red-600')}"
                 ${!lvOk ? 'disabled' : ''} onclick="toggleSherineWorld()">${!lvOk ? '等級不足（需 Lv40）' : (on ? '🙏 祈禱：關閉席琳的世界' : '🙏 祈禱：開啟席琳的世界')}</button>
             <div class="bg-slate-900/70 border ${mad ? 'border-rose-600' : 'border-slate-700'} rounded p-3 text-sm leading-relaxed">
                 <div class="font-bold mb-1 ${mad ? 'c-sherine' : 'text-rose-300'}">🔥 瘋狂的席琳世界：目前 ${mad ? '<span class="text-rose-300">開啟</span>' : '<span class="text-slate-400">關閉</span>'}</div>
-                <div class="text-slate-200 text-xs">極致試煉。怪物 HP×5、AC 降低（一般怪−10、頭目−20）、MR 提高（最多額外＋200）、命中×2、傷害×3、經驗/金錢×10，掉落與詞綴×5；<span class="c-sherine font-bold">套裝效果與席琳結晶掉率為一般席琳的 3 倍</span>。</div>
+                <div class="text-slate-200 text-xs">極致試煉。怪物 HP×5、AC 降低（一般怪−10、頭目−20）、MR 提高（最多額外＋200）、命中×2、傷害×3、經驗/金錢×10，掉落與詞綴×5；<span class="c-sherine font-bold">席琳結晶掉率為一般席琳的 3 倍</span>。</div>
             </div>
             <button class="btn py-3 text-base font-bold ${!lvOk ? 'bg-slate-600 border-slate-500 opacity-60 cursor-not-allowed' : (mad ? 'bg-slate-700 hover:bg-slate-600 border-slate-500' : 'bg-rose-900 hover:bg-rose-800 border-rose-600')}"
                 ${!lvOk ? 'disabled' : ''} onclick="toggleSherineMad()">${!lvOk ? '等級不足（需 Lv40）' : (mad ? '🙏 祈禱：關閉瘋狂的席琳世界' : '🔥 祈禱：開啟瘋狂的席琳世界')}</button>
+            ${infernoShrineHTML()}
         </div>`;
 }
 
@@ -1337,6 +1345,15 @@ function chooseMastery(id) {
         let stillOk = reqAllowsClass(wd, player.cls) || loadUpAllows(player.eq.wpn.id);
         if (!stillOk) { logSys('<span class="text-red-400 font-bold">手中被詛咒的騎士武器無法卸下，無法切換精通！</span><span class="text-red-300">請先至象牙塔『碧恩』處解除詛咒。</span>'); return; }
     }
+    // 巨斧精通失效時，同時檢查兩手。先處理詛咒限制，再確認和扣款。
+    const losesAxe = player.cls === 'warrior' && player.mastery === 'k_giantaxe';
+    const twoHandMain = losesAxe && player.eq.wpn && getWeaponTags(player.eq.wpn.id).includes('雙手鈍器');
+    const dropsShield = twoHandMain && player.eq.shield && !DB.items[player.eq.shield.id]?.armguard;
+    if ((dropsShield && isEquipCursed('shield')) ||
+        (losesAxe && isEquipCursed('offwpn') && (twoHandMain || getWeaponTags(player.eq.offwpn.id).includes('雙手鈍器')))) {
+        logSys('切換精通會卸下被詛咒的副手，請先解除詛咒。');
+        return;
+    }
     // 初次選擇免費；之後每次更換固定 300 萬金幣（不隨次數遞增）
     if (player.mastery !== null) {
         let cost = masteryChangeCost();
@@ -1351,6 +1368,8 @@ function chooseMastery(id) {
     }
     let prev = player.mastery;
     player.mastery = id;
+    if (dropsShield) { returnEquipToInv('shield'); logSys('失去巨斧精通，已卸下盾牌。'); }
+    if (losesAxe) syncDualWield();
     // 🏅 切換副作用
     if (prev === 'e_spirit' && player.summon && (player.summon.skId === 'sk_elf_summon' || player.summon.skId === 'sk_elf_summon2')) {
         player.buffs[player.summon.skId] = 0; player.summon = null;   // 精靈精通解除：收回已召喚屬性精靈
@@ -1704,7 +1723,7 @@ function interactNPC(npcId, townId) {
         renderJoelCraft(contentDiv, npc.id);
     } else if (npc.id === 'npc_runde' || npc.id === 'npc_kang' || npc.id === 'npc_brudica') {   // 🔧 黑暗妖精限定試煉（仿瑞奇/甘特，而非製作）
         renderDarkTrial(contentDiv, npc.id);
-    } else if (['npc_nalien', 'npc_rekne', 'npc_narupa', 'npc_elfqueen', 'npc_elf', 'npc_ent', 'npc_pan', 'npc_moliya', 'npc_hector', 'npc_herbert', 'npc_lumiel', 'npc_ibelbin', 'npc_tas', 'npc_robinson', 'npc_kupu', 'npc_lentis', 'npc_upni', 'npc_bamut', 'npc_flame_shadow', 'npc_imp', 'npc_flame_smith', 'npc_norse', 'npc_keluya', 'npc_dytite', 'npc_bartel', 'npc_pir', 'npc_zeus_golem', 'npc_rabiani', 'npc_david', 'npc_flame_aide', 'npc_kororanz', 'npc_sebas', 'npc_mystic_mage', 'npc_atelier', 'npc_mimi'].includes(npc.id)) {
+    } else if (['npc_nalien', 'npc_rekne', 'npc_narupa', 'npc_elfqueen', 'npc_elf', 'npc_ent', 'npc_pan', 'npc_moliya', 'npc_hector', 'npc_balan', 'npc_herbert', 'npc_lumiel', 'npc_ibelbin', 'npc_tas', 'npc_robinson', 'npc_kupu', 'npc_lentis', 'npc_upni', 'npc_bamut', 'npc_flame_shadow', 'npc_imp', 'npc_flame_smith', 'npc_norse', 'npc_keluya', 'npc_dytite', 'npc_bartel', 'npc_pir', 'npc_zeus_golem', 'npc_rabiani', 'npc_david', 'npc_flame_aide', 'npc_kororanz', 'npc_sebas', 'npc_mystic_mage', 'npc_atelier', 'npc_mimi'].includes(npc.id)) {
         renderUniversalCraft(contentDiv, npc.id);
     } else if (npc.id === 'npc_dantes_lord') {   // 🌑 真‧冥皇丹特斯：聖地入口三選項
         renderDantesGate(contentDiv);
@@ -1797,21 +1816,21 @@ function closeNpcInteraction() {
 // 在與狩獵框同尺寸(800×450)的城鎮地圖上，以「散佈景深」動態排列 NPC；hover 顯示名字、點擊沿用 interactNPC 開啟功能。
 // 有名字的 NPC → 專屬 sprite；未命名者 → 依功能借用同類 sprite，並保證同城鎮不重複長相。
 // 🏘️ v3.2.90 NPC 一律以「原始圖片尺寸」渲染（不設 height·1:1 像素·mul 欄位停用）；天堂原生比例＝人形約 20×55px·巨型NPC(安特/炎魔系/高崙)本來就大隻
-// sprite 目錄表：key(通常＝gfx) → { g:資料夾, f:幀數, mul?:高度倍率, tint?:CSS filter }
+// sprite 目錄表：key(通常＝gfx) → { g:資料夾, f:幀數, shadow?:false 表示只有 CSS 陰影, mul?:高度倍率, tint?:CSS filter }
 const NPC_SPR = {
-    '1045': { g: '1045', f: 8 }, '51': { g: '51', f: 4 }, '237': { g: '237', f: 6 }, '261': { g: '261', f: 4 },
-    '902': { g: '902', f: 6 }, '866': { g: '866', f: 6 }, '847': { g: '847', f: 6, mul: 1.35 }, '1762': { g: '1762', f: 8, mul: 1.1, w: 8 },   // 🔥 w:8＝火焰武器層 idle_w(宙斯之熔岩高崙燃燒特效)
-    '1788': { g: '1788', f: 6 }, '2524': { g: '2524', f: 8 }, '118': { g: '118', f: 4 }, '31': { g: '31', f: 4, mul: 0.8 }, '31b': { g: '31b', f: 3, mul: 0.8 },
-    '457': { g: '457', f: 6 }, '460': { g: '460', f: 6 }, '875': { g: '875', f: 12 },   // 🏦 v3.4.77 '54'（舊倉庫侏儒外觀）定義移除·assets/npc/54 已刪——外觀正式退役（POOL/FALLBACK 已於 v3.4.75 除役）
+    '1045': { g: '1045', f: 8 }, '51': { g: '51', f: 4, shadow: false }, '237': { g: '237', f: 6 }, '261': { g: '261', f: 4 },
+    '902': { g: '902', f: 6, shadow: false }, '866': { g: '866', f: 6 }, '847': { g: '847', f: 6, mul: 1.35 }, '1762': { g: '1762', f: 8, mul: 1.1, w: 8 },   // 🔥 w:8＝火焰武器層 idle_w(宙斯之熔岩高崙燃燒特效)
+    '1788': { g: '1788', f: 6 }, '2524': { g: '2524', f: 8 }, '118': { g: '118', f: 4 }, '31': { g: '31', f: 4, mul: 0.8 }, '31b': { g: '31b', f: 3, mul: 0.8, shadow: false },
+    '457': { g: '457', f: 6 }, '460': { g: '460', f: 6 }, '875': { g: '875', f: 12, shadow: false },   // 🏦 v3.4.77 '54'（舊倉庫侏儒外觀）定義移除·assets/npc/54 已刪——外觀正式退役（POOL/FALLBACK 已於 v3.4.75 除役）
     '98': { g: '98', f: 6 }, '949': { g: '949', f: 6 }, '100': { g: '100', f: 6 }, '854': { g: '854', f: 16, mul: 0.72 },
     '854q': { g: '854', f: 16, mul: 0.86, tint: 'sepia(.55) saturate(1.7) hue-rotate(-18deg) brightness(1.12) drop-shadow(0 3px 2px rgba(0,0,0,.55))' },
-    '916': { g: '916', f: 6 }, '920': { g: '920', f: 7 }, '918': { g: '918', f: 6 }, '864': { g: '864', f: 6, mul: 1.05 },
-    '727': { g: '727', f: 6 }, '914': { g: '914', f: 6 }, '1256': { g: '1256', f: 8 }, '1307': { g: '1307', f: 8 },
+    '916': { g: '916', f: 6 }, '920': { g: '920', f: 7 }, '918': { g: '918', f: 6 }, '864': { g: '864', f: 6, mul: 1.05, shadow: false },
+    '727': { g: '727', f: 6 }, '914': { g: '914', f: 6 }, '1256': { g: '1256', f: 8 }, '1307': { g: '1307', f: 8, shadow: false },
     '1049': { g: '1049', f: 6 }, '1305': { g: '1305', f: 8 }, '1314': { g: '1314', f: 6 }, '1768': { g: '1768', f: 8 },
     '1254': { g: '1254', f: 6 }, '1276': { g: '1276', f: 21 }, '1278': { g: '1278', f: 13 }, '1766': { g: '1766', f: 13 },
     '3858': { g: '3858', f: 12 }, '1222': { g: '1222', f: 8 }, '2538': { g: '2538', f: 10, mul: 1.3 }, '2540': { g: '2540', f: 10, mul: 1.3 },
     '1148': { g: '1148', f: 1 }, '1149': { g: '1149', f: 1 },   // 🗼🌀 v3.2.89 傲慢之塔／時空裂痕 入口告示（點擊開浮動視窗）
-    '2725': { g: '2725', f: 1 },   // 🌳 v3.2.90 迷幻森林之母＝妖精石像（用戶提供 NPC/迷幻森林之母/2725-0·88×96 單幀）
+    '2725': { g: '2725', f: 1, shadow: false },   // 🌳 v3.2.90 迷幻森林之母＝妖精石像（用戶提供 NPC/迷幻森林之母/2725-0·88×96 單幀）
     '3227': { g: '3227', f: 12 }, '3225': { g: '3225', f: 12 },   // 👑 v3.2.91 依詩蒂＝公主(3227)／特羅斯＝王子(3225)·職業動畫 dir5 站立(12f)
     // 🆕 v3.3.7 指定名稱 NPC 專屬外型（body＋真實影子 sprite）＋女性外型池新增 6804
     '1839': { g: '1839', f: 9 }, '2813': { g: '2813', f: 9 }, '2794': { g: '2794', f: 9 }, '2829': { g: '2829', f: 11 },
@@ -1847,6 +1866,7 @@ const NPC_SPR_FIXED = {
     //   沿用既有 gfx（異城不撞臉）：伊賽馬利→460(=法林/萊利)、歐斯→916(=羅賓孫)、迪泰特→237(=吉倫)、莫麗雅→1307(=拉比安尼)。
     npc_herbert: '1312', npc_taras: '2060', npc_bayes: '2090', npc_shimizhe: '4127',
     npc_evert: '1296', npc_hector: '1208', npc_wino: '1254', npc_digallatin: '2767',
+    npc_balan: '1208',   // 海賊島的巴蘭沿用奇岩鐵匠海克特的動畫與影子。
     npc_ismael: '460', npc_os: '916', npc_dytite: '237', npc_moliya: '1307',
     // 魔物追蹤三兄弟共用 cray；港口/寵物保管等亦可指定
     npc_obel: '1049', npc_hert: '1049', npc_diren: '1049'
@@ -1958,8 +1978,8 @@ const TOWN_NPC_SPOTS = {
     town_behemoth: [[28, 44], [55, 32], [66, 62], [44, 56]],
     // 炎魔謁見所：炎魔之影=中央紋章｜小惡魔=左下台階｜炎魔鐵匠=左壁爐火(鍛造)｜輔佐官=紅毯王座階下；避開岩漿
     town_flame_audience: [[48, 60], [24, 80], [18, 42], [70, 32]],
-    // 海賊島村莊：波尼=沙灘小屋遮陽棚攤位前｜庫得=左高腳倉庫棧橋樓梯下(木桶堆)｜希米哲=右側水井邊
-    town_pirate_village: [[50, 28], [28, 40], [73, 36]],
+    // 海賊島村莊：波尼=遮陽棚攤位前｜庫得=左側倉庫棧橋｜希米哲=右上木桶堆｜巴蘭=右側木屋前空地
+    town_pirate_village: [[50, 28], [28, 40], [73, 36], [75, 57]],
     // 傲慢之塔1樓：雜貨商人=左召喚法陣邊｜巴姆特=右階梯底｜入口告示=中央菱形法陣
     town_pride: [[24, 62], [72, 48], [49, 58]],
     // 時空裂痕入口：入口告示=中央圓形石紋
@@ -2249,7 +2269,7 @@ function renderTownNPCMap(townId) {
         el.innerHTML =
             '<div class="tn-label"><span class="tn-name">' + npc.n + '</span><span class="tn-title">' + npc.title + '</span></div>' +
             crownHtml +
-            '<img class="tn-shadow" src="assets/npc/' + cat.g + '/idle_s_0.png" alt="" onload="this.parentElement.classList.add(\'has-tn-shadow\')" onerror="this.remove()">' +   // 🌑 v3.3.5 真實影子 sprite(body gfx+1·共畫布疊本體對齊)；有影子→onload 標記父層隱藏後備橢圓；無影子(職業動畫/老 gfx/告示)→404 remove→改用 CSS 橢圓後備影子(v3.3.18)
+            (cat.shadow === false ? '' : '<img class="tn-shadow" src="assets/npc/' + cat.g + '/idle_s_0.png" alt="" onload="this.parentElement.classList.add(\'has-tn-shadow\')" onerror="this.remove()">') +
             '<img class="tn-body"' + (cat.tint ? (' style="filter:' + cat.tint + '"') : '') + ' src="assets/npc/' + cat.g + '/idle_0.png" alt="">' +
             (cat.w ? '<img class="tn-weapon" src="assets/npc/' + cat.g + '/idle_w_0.png" alt="" onerror="this.remove()">' : '');   // 🔥 v3.3.18 火焰/武器疊層(screen 混合·宙斯之熔岩高崙的燃燒特效)
         if (npc._float === 'pride') el.onclick = () => openTownFloatWindow('傲慢之塔', '排名挑戰', renderPrideEntrance);

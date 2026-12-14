@@ -331,6 +331,7 @@ function killMob(idx) {
     if (!mob || mob._dead) return;        // 冪等保護：同一隻怪只結算一次獎勵
     if (mob._justTransformedTick != null && state.ticks - mob._justTransformedTick <= 5 && mob.curHp > 0) return;   // 🌅 審查修：同一擊內的過時二次 killMob（on-hit 特效先殺→主判定又用舊 target.curHp 呼叫同槽位）→剛變身的滿血新階段不吃這種幽靈擊殺（真死亡 curHp<=0 不受影響）
     if (mob.transformTo && DB.mobs[mob.transformTo]) { doMobTransform(idx); return; }   // 🌅 三段變身：即使 HP=0 也不會死亡而是強制變身（先於 _dead/特效/獎勵）
+    if (mob._infernoTraits && infernoRevive(mob)) return;
     if (state.antharas && mapState.current === 'antharas_lair' && mob.n === '被侵蝕的瘋狂安塔瑞斯' &&
         typeof antharasClaimDailyClear === 'function') {
         let _antClaim = antharasClaimDailyClear();
@@ -353,6 +354,11 @@ function killMob(idx) {
     try { vfxKill(mob); } catch(e){}   // ✨ VFX：擊殺粒子爆裂（趁格子 DOM 仍在、重繪前）
     try { playMobKill(mob); } catch(e){}   // 🔊 音效：怪物死亡（依怪名對應專屬死亡音，查無→通用擊殺音）
     if (mob.curHp > 0) mob.curHp = 0;     // 待清算期間不可被當成活目標
+    if (mob._infernoNoReward) { if (!state.inTick) settleDeadMobs(); return; } // 衍生怪僅走正常死亡清場，不產生掉落、任務或連鎖分裂。
+    if (mob._infernoNatural && infernoActive()) {
+        infernoOnMonsterDeath(mob);
+        infernoWorldKill(mob);
+    }
     let _kbRoom = !!KING_ROOMS[mapState.current];   // 🔧 軍王之室
     let _kbNoReward = _kbRoom && !mob.boss;                     // 除頭目外（地獄束縛犬）：不給金錢/掉落
     _sherineLootCtx = mob._sherine ? { mad: !!mob._sherineMad } : null;   // 🔮 一般怪祝福率 ×3／×5；頭目由 rollAffixesNew 搭配 _lootMobInfo 固定為 20%／30%
@@ -491,13 +497,18 @@ function killMob(idx) {
     let _dropMult = _dropBase * classicDropMult() * partyRewardMult();   // 席琳／恩賜／模式倍率後再乘有效隊伍人數（最高 ×8）
     dropList.forEach(entry => {
         let itemId = entry[0];
-        let ratePct = entry[1];               // 機率(%)
+        const lizardArmor = LIZARD_ARMOR_DROP_IDS.has(itemId);
+        if (lizardArmor && mob.race !== '蜥蜴人') return;
+        const ratePct = lizardArmor && mob.lv ? lizardArmorDropPct(mob.lv) : entry[1];
         if(!DB.items[itemId]) return;          // 該物品不存在於資料庫則略過
         if(trialDropBlocked(itemId)) return;   // 🔒 試煉兌換道具：僅本職擊殺才掉＋🔥 v3.0.78 須已接取對應試煉且未達需求數量
         if (typeof trialForced100 === 'function' && trialForced100(itemId)) { grantPartyTrialQuestDrop(itemId, 1); return; }   // 🔥 接取制試煉道具：通過閘門後 100% 掉落
         let _clMult = (mob.n === '卡瑞' && itemId === 'wpn_dragonslayer') ? 1 : trialItemDropMult(itemId);   // 🔧 v2.6.75 卡瑞·屠龍劍固定 100%（獎勵已綁「擊殺消耗四任務道具」的成本）；trialItemDropMult 現恆 1
         let _relicX2 = (DB.items[itemId].relic && typeof mainPlayerHasEquippedEffect === 'function' && mainPlayerHasEquippedEffect('relicDropX2')) ? 2 : 1;   // 幸運暴走兔腳只讀主操作玩家裝備
-        if(Math.random() < partyDropRate((ratePct * _dropBase * _clMult * _relicX2) / 100)) gainItem(itemId, 1);
+        let chance = partyDropRate((ratePct * _dropBase * _clMult * _relicX2) / 100);
+        // 隊伍、席琳及恩賜倍率套用後，每件蜥蜴人防具仍以 0.1% 為上限。
+        if (lizardArmor) chance = Math.min(chance, LIZARD_ARMOR_MAX_PCT / 100);
+        if (Math.random() < chance) gainItem(itemId, 1);
     });
 
     // === 🔧 萬能藥稀有掉落：等級 40 以上、非血盟。一般敵人 0.01%；頭目 1%（排除夢幻之島頭目），擊殺後隨機掉落 6 種萬能藥之一 ===
@@ -593,7 +604,7 @@ function killMob(idx) {
     updateUI();
     if(isSiegeArea(mapState.current)) mapState.suppressSiegeBoss = false;   // 攻城區擊殺後，重生開始可出現城門/守護塔(10%)
     handleSiegeKill(mob);   // 攻城戰：擊殺計數 + 城門/守護塔判定
-    if ((mob.boss || (mob.trollPlayer && !mob._siegePlayer)) && !player.dead) saveGame();   // 頭目／PVP玩家擊殺後存檔：保護稀有掉落與一小時密語排程
+    if ((mob.boss || mob._infernoRole === 'hunter' || (mob.trollPlayer && !mob._siegePlayer)) && !player.dead) saveGame();   // 頭目／追獵者／PVP玩家擊殺後存檔：保護稀有掉落與一小時密語排程
     if (_kbRoom && mob.boss && !player.dead) {   // 🔧 軍王之室：擊敗頭目並取得掉落後，於清算時傳送回村/回城（🏛️ 雙BOSS祭壇：場上不再有其他存活BOSS時才算全滅）
         let _krm = KING_ROOMS[mapState.current];
         if (!_krm.dual || !mapState.mobs.some(m => m && m.boss && !m._dead && m.uid !== mob.uid)) state._kbVictory = true;
@@ -616,7 +627,7 @@ function settleDeadMobs() {
     //    目標死亡→targetIdx=-1，下一 tick getTarget 自動鎖定「最早出生(_born 最小·場上存活最久)」的活怪（v3.0.11 由格位序改為出生序）。存活的目標位置不變（免 uid 重映射）。
     let _tgtDied = mapState.targetIdx >= 0 && mapState.mobs[mapState.targetIdx] && mapState.mobs[mapState.targetIdx]._dead;
     for (let i = 0; i < mapState.mobs.length; i++) {
-        if (mapState.mobs[i] && mapState.mobs[i]._dead) { mapState.mobs[i] = null; if (mapState.spawnAt) mapState.spawnAt[i] = null; changed = true; }
+        if (mapState.mobs[i] && mapState.mobs[i]._dead && !mapState.mobs[i]._infernoReviveAt) { mapState.mobs[i] = null; if (mapState.spawnAt) mapState.spawnAt[i] = null; changed = true; }
     }
     if (_tgtDied) mapState.targetIdx = -1;
     if (typeof npcClanGroupBattleActive === 'function' && npcClanGroupBattleActive() &&
@@ -1268,6 +1279,11 @@ function applySherineBuff(idx) {
         _m.dr = (_m.dr || 0) + Math.floor((_m.lv || 1) / 3);            // 額外減傷：等級/3（兩者相同）
         _m._sherine = true;   // 一般攻擊傷害×[2/3]、技能最終傷害×[2/3]、掉落×[3/5]、掉落附帶席琳詞綴／套裝效果
         if (_mad) _m._sherineMad = true;   // 🔮 瘋狂旗標：供傷害/掉落/結晶/套裝效果倍率分流
+        if (player.sherineInferno && _m.race !== '建築' && infernoActive() && infernoNatural(_m)) {
+            _m._infernoNatural = true;
+            infernoWorldSpawn(idx, _m);
+            infernoRollTraits(_m);
+        }
     }
 }
 // 🔮 席琳的恩賜：席琳的世界中每次刷新 1% 機率讓場上一隻怪獲得恩賜（血盟除外）
@@ -1279,7 +1295,7 @@ function applySherineGrace(idx) {
         && (_mad || state.ticks >= (mapState.graceCdAt || 0))
         && (_mad || !mapState.mobs.some(m => m && m._grace))
         && Math.random() < 0.01) {
-        let _gc = mapState.mobs.filter(m => m && !m._dead && m.curHp > 0 && m.race !== '血盟' && !m._grace && (_mad || !m.boss));   // 一般：排除頭目；瘋狂：含頭目；!m._grace：已恩賜的怪不可再被選中（防瘋狂模式對同一隻 boss 重複 ×10 HP 爆炸）
+        let _gc = mapState.mobs.filter(m => m && !m._dead && m.curHp > 0 && m.race !== '血盟' && !m._infernoNoReward && !m._grace && (_mad || !m.boss));   // 一般：排除頭目；瘋狂：含頭目；!m._grace：已恩賜的怪不可再被選中（防瘋狂模式對同一隻 boss 重複 ×10 HP 爆炸）
         if (_gc.length) {
             let g = _gc[Math.floor(Math.random() * _gc.length)];
             g._grace = true;

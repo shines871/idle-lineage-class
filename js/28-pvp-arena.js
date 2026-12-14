@@ -249,6 +249,10 @@
         let d = (derived && derived.d) || {};
         let main = Math.max(0.1, Number(d.aspd) || 0.67);
         let hasOffhand = !!(derived && derived.eq && derived.eq.offwpn);
+        // 敵方名片只有單一攻擊計時，雙匕首依副手觸發率折算期望出手次數。
+        if (hasOffhand && derived.cls === 'dark') {
+            return dualDaggersReady(derived) ? Math.max(0.1, main / (1 + dualDaggerRate(derived) / 100)) : main;
+        }
         let off = hasOffhand ? Number(d.aspdOff) : 0;
         if (Number.isFinite(off) && off > 0) return Math.max(0.1, 1 / ((1 / main) + (1 / off)));
         return main;

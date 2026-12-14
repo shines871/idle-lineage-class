@@ -498,7 +498,8 @@ function _initMobListGuard() {   // 在 #mob-list(穩定父節點·只換其 inn
         let uid = card.getAttribute('data-uid');
         if (!uid) return;   // 空格(無 data-uid·pointer-events:none)→略過
         let idx = mapState.mobs.findIndex(m => m && String(m.uid) === String(uid) && !m._dead);
-        if (idx >= 0 && idx !== mapState.targetIdx) setTarget(idx);
+        if (idx >= 0 && typeof infernoActive === 'function' && infernoActive()) infernoClickTarget(idx);
+        else if (idx >= 0 && idx !== mapState.targetIdx) setTarget(idx);
     });
     let release = () => { if (!_mobPointerDown) return; _mobPointerDown = false; if (_mobRebuildPending) { _mobRebuildPending = false; setTimeout(() => _renderMobsImpl(), 0); } };   // 放開後(讓 click→setTarget 先在存活節點上觸發)再補一次重繪
     document.addEventListener('pointerup', release);
@@ -511,16 +512,18 @@ function playerAttackIntervalTicks(includeTemporarySlow) {
     if (!Number.isFinite(aspd) || aspd <= 0) aspd = 0.1;
     let ticks = Math.max(1, aspd * 10);
     if (includeTemporarySlow !== false && player.statuses && player.statuses.slowAtk > 0) ticks *= 2;
+    if (includeTemporarySlow !== false && typeof infernoAttackDelay === 'function') ticks *= infernoAttackDelay();
     return ticks;
 }
 // ⚔️ v3.5.100 副手攻擊間隔（tick）：與主手同公式，只是讀 d.aspdOff（js/02 以「副手/主手 基礎間隔比」推導）。
 //   回傳 0＝沒有可用副手 → 呼叫端不跑副手計時器。
 function playerOffhandIntervalTicks(includeTemporarySlow) {
-    if (!player || !player.eq || !player.eq.offwpn) return 0;
+    if (!player || player.cls !== 'warrior' || !player.eq || !player.eq.offwpn) return 0;
     let aspd = (player.d) ? Number(player.d.aspdOff) : 0;
     if (!Number.isFinite(aspd) || aspd <= 0) return 0;
     let ticks = Math.max(1, aspd * 10);
     if (includeTemporarySlow !== false && player.statuses && player.statuses.slowAtk > 0) ticks *= 2;   // 寒冰吐息等減速：兩手同步吃
+    if (includeTemporarySlow !== false && typeof infernoAttackDelay === 'function') ticks *= infernoAttackDelay();
     return ticks;
 }
 // ⚔️ 天堂職業硬直：玩家被「直接命中」（物理/魔法·非 DoT）時，延遲下次一般攻擊 d.hitstun 個 tick。每個攻擊週期最多硬直一次（不無限疊加·避免被群毆時完全鎖死）。
@@ -531,9 +534,31 @@ function applyPlayerHitstun() {
     state.pDmgTick = (state.pDmgTick || 0) - hs;   // 攻擊累加器倒退 → 下次攻擊延後 hs tick
     state._pStunCycle = true;
 }
+// 主角與傭兵共用毒傷結算，毒素轉生不扣血，也不觸發損血回魔。
+function applyPoisonTick(actor, isAlly) {
+    const hp = isAlly ? 'curHp' : 'hp';
+    const name = isAlly ? '協力·' + actor._allyName : '你';
+    let damage = actor.statuses.poisonDmg;
+    if (!(damage > 0)) return;
+    if (actor.buffs && actor.buffs.sk_dark_poisonres > 0) damage = Math.max(1, Math.floor(damage / 2));
+    damage = misdirectionDamage(actor, damage);
+    if (actor.d && actor.d.poisonHealMult > 0) {
+        const before = actor[hp];
+        actor[hp] = Math.min(actor.mhp, before + Math.floor(damage * actor.d.poisonHealMult));
+        logCombat('【毒液化身】' + name + '汲取毒素，恢復 ' + (actor[hp] - before) + ' 點 HP。', isAlly ? 'mercenary' : 'player');
+        return;
+    }
+    actor[hp] -= damage;
+    if (typeof dotMpRefundTo === 'function') dotMpRefundTo(actor, damage);
+    logCombat(name + '受到劇毒傷害 ' + damage + ' 點。', 'enemy');
+}
+
 function tick() {
     if(!state.running || player.dead) return;
     state.ticks++;
+    if (player.sherineInferno) infernoWorldTick();
+    if (!state.ff && state.ticks % 10 === 0 && player.sherineInferno) infernoUpdateHUD();
+    if (typeof infernoBlastTick === 'function' && infernoBlastTick()) return;
     // 🪄 吉爾塔斯魔杖：擊殺增益到期即重算，避免額外魔法點數停留在衍生能力中。
     // 🏺 v3.7.52 同型到期重算：_golemMrDebuffUntil（高崙印記 MR-100）／_fangFuryUntil（邪惡利牙攻速+30%）／_spellbladeUntil（魔劍士之刀施法增益）
     let _giltasWandExpired = [];
@@ -570,7 +595,7 @@ function tick() {
         if (_mpDue) _regenMP();
         if ((_hpDue || _mpDue) && typeof updateUI === 'function') updateUI();
     }
-    if (state.ticks % 50 === 0 && player._hardSkinPool != null && player._hardSkinPool < 20) player._hardSkinPool++;   // 🏺 v3.6.44 守護獸的難題：硬皮池每 5 秒恢復 1（上限 20·初始 30 可超過上限不再回）
+    if (state.ticks % 50 === 0 && player.d.playerHardSkin && player._hardSkinPool < 20) player._hardSkinPool++;
     if (player._crushFuryUntil && state.ticks >= player._crushFuryUntil) { player._crushFuryUntil = 0; calcStats(); }   // 🔨 v3.6.47 粉碎鎚即死攻速buff到期：清除並重算攻速（比照切割到期）
     if (state.ticks % 10 === 0) {
         siegeTick();   // 攻城戰：每秒檢查時限
@@ -581,40 +606,31 @@ function tick() {
     if (state.ticks >= state._junkSellAt) { try { if (typeof autoSellJunk === 'function' && (!player || player.autoSellOn !== false)) autoSellJunk(); } catch (e) {} state._junkSellAt = state.ticks + JUNK_AUTOSELL_TICKS; }   // 🗑️ 倒數到→若「自動賣出」開啟(player.autoSellOn!==false·預設開)則賣出標示為廢品的物品並重新排程 10 秒；停止賣出時只重排程不賣。玩家手動標示廢品會把此時間往後推 10 秒（_bumpJunkSellTimer）。⚠️自動路徑 autoSellJunk() 不 saveGame（效能·靠其他存檔點落地）
     
     if(player.statuses.poison > 0 && state.ticks % player.statuses.poisonTick === 0 && !inAbsBarrier()) {
-        let _pdmg = player.statuses.poisonDmg;
-        if (player.buffs && player.buffs.sk_dark_poisonres > 0) _pdmg = Math.max(1, Math.floor(_pdmg / 2));   // 🔧 毒性抵抗：中毒傷害減半
-        if (player.d && player.d.poisonHealMult > 0) {
-            // 🏺 遺物 毒液化身：受到毒性 DoT 時恢復所受傷害×倍率的 HP（先受傷再治癒·淨效果為回血·倍率>1 不可能致死）
-            let _pheal = Math.max(1, Math.floor(_pdmg * player.d.poisonHealMult));
-            player.hp = Math.min(player.mhp, player.hp - _pdmg + _pheal);
-            logCombat(`毒液化身汲取毒素：受到劇毒傷害 ${_pdmg} 點，恢復 ${_pheal} 點HP。`, 'player');
-            updateUI();
-        } else {
-            player.hp -= _pdmg;
-            if (typeof dotMpRefundTo === 'function') dotMpRefundTo(player, _pdmg);   // 🏺 v3.7.52 受困幽魂的淚滴：DoT 損血回 MP
-            logCombat(`你受到劇毒傷害 ${_pdmg} 點。`, 'enemy');
-            if(player.hp <= 0) { killPlayer(); return; }
-            updateUI();
-        }
+        applyPoisonTick(player, false);
+        if(player.hp <= 0) { killPlayer(); return; }
+        updateUI();
     }
     if(player.statuses.burn > 0 && state.ticks % player.statuses.burnTick === 0 && !inAbsBarrier()) {
-        player.hp -= player.statuses.burnDmg;
-        if (typeof dotMpRefundTo === 'function') dotMpRefundTo(player, player.statuses.burnDmg);   // 🏺 v3.7.52 淚滴
-        logCombat(`你受到灼燒傷害 ${player.statuses.burnDmg} 點。`, 'enemy');
+        const damage = misdirectionDamage(player, player.statuses.burnDmg);
+        player.hp -= damage;
+        if (typeof dotMpRefundTo === 'function') dotMpRefundTo(player, damage);   // 🏺 v3.7.52 淚滴
+        logCombat(`你受到灼燒傷害 ${damage} 點。`, 'enemy');
         if(player.hp <= 0) { killPlayer(); return; }
         updateUI();
     }
     if(player.statuses.scald > 0 && state.ticks % player.statuses.scaldTick === 0 && !inAbsBarrier()) {
-        player.hp -= player.statuses.scaldDmg;
-        if (typeof dotMpRefundTo === 'function') dotMpRefundTo(player, player.statuses.scaldDmg);   // 🏺 v3.7.52 淚滴
-        logCombat(`你受到燙傷傷害 ${player.statuses.scaldDmg} 點。`, 'enemy');
+        const damage = misdirectionDamage(player, player.statuses.scaldDmg);
+        player.hp -= damage;
+        if (typeof dotMpRefundTo === 'function') dotMpRefundTo(player, damage);   // 🏺 v3.7.52 淚滴
+        logCombat(`你受到燙傷傷害 ${damage} 點。`, 'enemy');
         if(player.hp <= 0) { killPlayer(); return; }
         updateUI();
     }
     if(player.statuses.bleed > 0 && state.ticks % player.statuses.bleedTick === 0 && !inAbsBarrier()) {
-        player.hp -= player.statuses.bleedDmg;
-        if (typeof dotMpRefundTo === 'function') dotMpRefundTo(player, player.statuses.bleedDmg);   // 🏺 v3.7.52 淚滴
-        logCombat(`你受到出血傷害 ${player.statuses.bleedDmg} 點。`, 'enemy');
+        const damage = misdirectionDamage(player, player.statuses.bleedDmg);
+        player.hp -= damage;
+        if (typeof dotMpRefundTo === 'function') dotMpRefundTo(player, damage);   // 🏺 v3.7.52 淚滴
+        logCombat(`你受到出血傷害 ${damage} 點。`, 'enemy');
         if(player.hp <= 0) { killPlayer(); return; }
         updateUI();
     }
@@ -637,6 +653,7 @@ function tick() {
     if(player.statuses.sleep > 0) alerts.push("沉睡中");
     if(player.statuses.weaken > 0) alerts.push("弱化");
     if(player.statuses.disease > 0) alerts.push("疾病");
+    if(player.statuses.infernoCorrode > 0) alerts.push("腐蝕 AC +4");
     if(player.statuses.blind > 0) alerts.push("目盲");
     if(player.statuses.potionFrost > 0) alerts.push("藥水霜化");
     if(player.statuses.foulWater > 0) alerts.push("汙濁之水");   // 🌊 v3.6.20 玩家NPC二模板（妖精）：受到治癒效果減半
@@ -775,6 +792,11 @@ function tick() {
     for(let i=0; i<mapState.mobs.length; i++) {   // 🆕 含後排(3,4)：所有在場怪皆會行動攻擊
         let m = mapState.mobs[i];
         if(!m) continue;
+        if (m._infernoTraits) {
+            infernoTraitTick(m);
+            if (player.dead) break;
+            if (m._dead || m.curHp <= 0) continue;
+        }
         if(m._hasteTicks > 0) { m._hasteTicks--; if(m._hasteTicks <= 0 && m._baseAtkSpd !== undefined) { m.atkSpd = m._baseAtkSpd; m._baseAtkSpd = undefined; } }  // 自我加速到期恢復
 
         // --- 新增：被動怪物滿血時不主動攻擊 ---
@@ -846,7 +868,7 @@ function tick() {
         let slowAdd = (m.st && m.st.slow > 0) ? 10 : 0; // 緩速：攻擊間隔 +1 秒
         if(m._atkCd <= 0) {
             _dpsReactWrap(() => enemyAttackChooseVictim(m, i));   // 🤝 Phase 3：一般物理攻擊可能改打非倒地傭兵（加權隨機）；魔法/狀態仍只打玩家；🎯 DPS：受擊反應(反擊/居合/反射/荊棘/爆彈/受傷施法)歸玩家，傭兵反應由 _allyDamageMob/_dpsAllyReact 扣除
-            m._atkCd = Math.max(1, Math.floor(m.atkSpd * 10)) + slowAdd;
+            m._atkCd = Math.max(1, Math.floor(m.atkSpd * 10 * (1 - (m._infernoFrenzy || 0) * .05))) + slowAdd;
             m._bluntDelayed = false;   // 攻擊後重置鈍擊延遲標記，下一週期可再被延遲一次
         }
 
@@ -2218,6 +2240,7 @@ function getMobNameClass(m) {
 }
 
 function getTarget() {
+    if (typeof infernoActive === 'function' && infernoActive()) return infernoPickTarget();
     let t = mapState.mobs[mapState.targetIdx];
     if (t && t._dead) t = null;   // 🔧 架構#2：已死亡待清算的怪不可作為目標
     // 🎯 v3.0.11 當前目標不存在（如剛開局或剛擊殺）時，自動鎖定「最早出生」的活怪（_born 最小＝在場上存活最久）。
@@ -2281,9 +2304,11 @@ function consumeWetMult(target, ele) {
     return 1;
 }
 function getPhysicalDmg(diceStr, target, wpn, arrowData, forceHeavy, forceHit, forceLand, forceCrit, wpnInst, forceGraze, probe) {
+    const daggerOff = player.cls === 'dark' && wpnInst && wpnInst === player.eq.offwpn;
+    const attackStats = daggerOff ? daggerOffhandStats(player) : player.d;
     let isRanged = !!(wpn && wpn.ranged);
-    let hitBonus = (isRanged ? player.d.rangedHit : player.d.meleeHit) + player.d.extraHit + (player._skillHitBonus || 0);   // 🗼 范德之劍：施展衝擊之暈時本次技能近距離命中+1
-    let dmgBonus = (isRanged ? player.d.rangedDmg : player.d.meleeDmg);
+    let hitBonus = (isRanged ? attackStats.rangedHit : attackStats.meleeHit) + attackStats.extraHit + (player._skillHitBonus || 0);   // 🗼 范德之劍：施展衝擊之暈時本次技能近距離命中+1
+    let dmgBonus = (isRanged ? attackStats.rangedDmg : attackStats.meleeDmg);
     // 🌅 日出之國異常（玩家承受）：弱化＝傷害−5/命中−2；疾病＝命中−4（AC+8 在敵方命中端）；目盲＝命中−6
     if (player.statuses) {
         if (player.statuses.weaken > 0) { dmgBonus -= 5; hitBonus -= 2; }
@@ -2291,9 +2316,9 @@ function getPhysicalDmg(diceStr, target, wpn, arrowData, forceHeavy, forceHit, f
         if (player.statuses.blind > 0) hitBonus -= 6;
     }
     if (player.buffs && player.buffs.haste > 0 && wpn && wpn.hasteStrike) { hitBonus += 30; dmgBonus += 30; }   // 🏺 遺物 殺人蜂的尾刺：加速狀態時額外傷害/命中 +30（命中後於 playerAttack 清除加速）
-    let critRate = isRanged ? player.d.rangedCrit : player.d.meleeCrit;
-    let critDmg  = isRanged ? player.d.rangedCritDmg : player.d.meleeCritDmg;
-    if (!isRanged && player.d.critDmgLowHp && player.hp < player.d.critDmgLowHp.hp) critDmg += (player.d.critDmgLowHp.add || 0);   // 🏺 鬥士的決戰服裝：剩餘 HP 低於門檻時近距離爆擊傷害 +add%
+    let critRate = isRanged ? attackStats.rangedCrit : attackStats.meleeCrit;
+    let critDmg  = isRanged ? attackStats.rangedCritDmg : attackStats.meleeCritDmg;
+    if (!isRanged && attackStats.critDmgLowHp && player.hp < attackStats.critDmgLowHp.hp) critDmg += (attackStats.critDmgLowHp.add || 0);   // 🏺 鬥士的決戰服裝：剩餘 HP 低於門檻時近距離爆擊傷害 +add%
 
     // 命中判定 = 投擲一顆20面骰，骰到1必定未命中，骰到20為重擊，2~19 則 命中值 >= 判定即命中
     let rawHitValue = player.lv + hitBonus - target.lv + mobEffAC(target);
@@ -2339,7 +2364,7 @@ function getPhysicalDmg(diceStr, target, wpn, arrowData, forceHeavy, forceHit, f
     // [（遠/近距離傷害 x 爆擊係數） + 額外傷害 - 敵人傷害減免]，計算過程最低為1
     let nearFar = weaponRoll + dmgBonus;
     let _ignHard = !!(_cw && _cw.ignHardSkin);   // 🗡️ 貫穿（暗黑十字弓）：攻擊無視硬皮額外減傷（主攻擊與連射皆走本函式 → 一併涵蓋）
-    let inner = Math.floor(nearFar * critMult) + player.d.extraDmg - ((target.dr || 0) + (_ignHard ? 0 : mobHardSkin(target)) + ((target._siegeDrEnd > state.ticks) ? (target._siegeDrVal || 0) : 0));   // 堅固防護：怪物傷害減免；🔧 硬皮：額外物理減傷（貫穿時不扣）
+    let inner = Math.floor(nearFar * critMult) + attackStats.extraDmg - ((target.dr || 0) + (_ignHard ? 0 : mobHardSkin(target)) + ((target._siegeDrEnd > state.ticks) ? (target._siegeDrVal || 0) : 0));   // 堅固防護：怪物傷害減免；🔧 硬皮：額外物理減傷（貫穿時不扣）
     inner = Math.max(1, inner);
     if (target._trauma && target._trauma.until > state.ticks) inner += (target._trauma.dmg || 5) * (target._trauma.s || 1);   // 🏺 v3.7.20 創傷（戰士的漆黑之劍）：目標受到的所有物理傷害 +5×層數（玩家物理樞紐·傭兵側 allyStrikeRoll 另掛）
 
@@ -2347,7 +2372,7 @@ function getPhysicalDmg(diceStr, target, wpn, arrowData, forceHeavy, forceHit, f
     let fixed = 0;
 
     // 0. 屬性詞綴（v3.0.77 五階制）：額外傷害/魔法點數已改走 recompute（d.extraDmg/d.extraMp·見 js/02），此處只取屬性供剋制倍率（下方 _outDmg ×1.4/×0.6）
-    let _attrInst = (wpnInst && wpnInst.attr) ? wpnInst : player.eq.wpn;   // ⚔️ 指定揮擊武器（副手＝offwpn）自身有屬性詞綴則用其屬性，否則沿用主武器（純加成、不減損既有行為）
+    let _attrInst = (daggerOff || (wpnInst && wpnInst.attr)) ? wpnInst : player.eq.wpn;   // ⚔️ 指定揮擊武器（副手＝offwpn）自身有屬性詞綴則用其屬性，否則沿用主武器（純加成、不減損既有行為）
     let _wAff = getAttrAffix(_attrInst && _attrInst.attr);
 
 
@@ -2383,7 +2408,7 @@ function getPhysicalDmg(diceStr, target, wpn, arrowData, forceHeavy, forceHit, f
       _outDmg = Math.max(1, Math.floor(_outDmg * _ecm)); }   // ⚔️ 屬性剋制：屬性詞綴優先，否則取揮擊武器基底 ele（「一般攻擊轉為X屬性」遺物·與傭兵路徑 js/06 getWpnEle 對齊·v3.1.33 稽核修）剋怪 ×1.4、被剋 ×0.6（無屬性→×1）
     _outDmg = Math.max(1, Math.floor(_outDmg * (probe ? 1 : consumeWetMult(target, _wAff ? _wAff.ele : getWpnEle(null, DB.items[_swingId])))));   // 🏺 海洋水晶球：潮濕目標受風屬性物理傷害 ×2 並解除（🔎 探測不白耗潮濕狀態）
     if (target && target._fireVulnUntil > state.ticks && (_wAff ? _wAff.ele : getWpnEle(null, DB.items[_swingId])) === 'fire') _outDmg = Math.max(1, Math.floor(_outDmg * 1.3));   // 🏺 遺物 灼熱蜥蜴長舌：目標帶火屬性弱點時受火屬性攻擊 +30%
-    if (_natRoll && player.d.eleWpnMult && (_wAff ? _wAff.ele : getWpnEle(null, DB.items[_swingId])) === player.d.eleWpnMult.ele) _outDmg = Math.max(1, Math.floor(_outDmg * player.d.eleWpnMult.mult));   // 🏺 v3.1.80 四之牙臂甲：裝備對應屬性武器時一般攻擊傷害 ×1.2（僅自然骰＝一般攻擊/雙擊/連射/穿透·屬性詞綴優先於基底 ele）
+    if (_natRoll && attackStats.eleWpnMult && (_wAff ? _wAff.ele : getWpnEle(null, DB.items[_swingId])) === attackStats.eleWpnMult.ele) _outDmg = Math.max(1, Math.floor(_outDmg * attackStats.eleWpnMult.mult));   // 🏺 v3.1.80 四之牙臂甲：裝備對應屬性武器時一般攻擊傷害 ×1.2（僅自然骰＝一般攻擊/雙擊/連射/穿透·屬性詞綴優先於基底 ele）
     if (heavy && player.mastery === 'k_cleave' && _cw && _cw.eff === 'cleave') _outDmg = Math.max(1, Math.floor(_outDmg * 1.5));   // 🏅 切割精通：觸發重擊時傷害 ×1.5
     if (heavy && _cw && _cw.heavyMult) _outDmg = Math.max(1, Math.floor(_outDmg * _cw.heavyMult));   // 🏺 遺物 鎧甲守衛的笨重巨劍：觸發重擊時傷害 ×heavyMult（1.5）
     if (heavy && _cw && _cw.heavyBonusDmg) _outDmg += _cw.heavyBonusDmg;   // 🌅 遺物 牛鬼的斷角：觸發重擊時額外傷害 +N（固定值·倍率後加算）
@@ -2403,7 +2428,7 @@ function markBossPhysicalHit(m) {
 function consumeArrow() {
     if (!player.eq.arrow || player.eq.arrow.cnt <= 0) {
         // 1. 嘗試從背包尋找任何箭矢自動裝上
-        let invArrow = player.inv.find(i => DB.items[i.id] && DB.items[i.id].isArrow);
+        let invArrow = player.inv.find(i => DB.items[i.id] && DB.items[i.id].isArrow && !DB.items[i.id].shahaArrow);
         if (invArrow) {
             equipItem(invArrow);
             logSys(`自動裝備了 ${DB.items[invArrow.id].n}。`);
@@ -2430,6 +2455,7 @@ function consumeArrow() {
     }
     
     // 扣除 1 根箭，並回傳箭矢資料提供傷害判定
+    if (!player.eq.arrow) return null;   // 自動裝備若被拒絕，不能以空欄攻擊。
     let arrowId = player.eq.arrow.id;
     if (arrowId !== 'wpn_shaha_arrow' && !(DB.items[arrowId] && DB.items[arrowId].noConsume)) {   // 🏝️ 沙哈之箭：彈藥無限，不扣減；🏺 遺物 改造便利箭筒(noConsume)：視同箭矢但不消耗
         player.eq.arrow.cnt--;
@@ -2442,7 +2468,7 @@ function consumeArrow() {
 }
 
 // ===== 法杖共鳴：裝備指定魔法杖時，一般攻擊(不論命中與否)有 智力/60 機率免費施展光箭 =====
-const WAND_LIGHTARROW_IDS = ['wpn_oakwand', 'wpn_38', 'wpn_witchwand', 'wpn_manawand', 'wpn_crystalwand', 'wpn_baless', 'wpn_wand_rasta', 'wpn_red_crystalwand', 'wpn_laia_wand', 'wpn_icequeen_wand', 'wpn_demon_scythe', 'wpn_darkmage_wand', 'wpn_baphomet_wand', 'wpn_illu_wand', 'wpn_demon_wand_hidden', 'wpn_dark_crystalball', 'wpn_steel_manawand_blue', 'relic_amp_staff', 'relic_elder_thunder', 'relic_cerberus_wand', 'relic_evillizard_eye', 'relic_lightbeam_wand', 'relic_warlock_grimoire', 'relic_windking_roar', 'relic_rockmage_secret', 'wpn_onmyoji_fan', 'relic_sr_kyuubi_wand', 'relic_water_orb', 'relic_unsealed_baphomet_wand', 'wpn_angel_wand'];   // 😇 v3.7.74 天使魔杖亦共鳴   // 🏺 v3.7.20 解除封印的巴風特魔杖亦共鳴   // 🏺 v3.5.27 水靈的魔力珠亦共鳴（一般限定＝wandLightArrowProc 開頭 classicMode 早退）   // 🌅 日出之國：陰陽師的扇子（傳說）＋九尾妖狐的怒火（遺物）亦共鳴   // 🏺 遺物 安普長老的拐杖／長老的雷電能量／三頭犬魔杖／邪惡蜥蜴的眼瞳／光束強化魔杖／風精靈王的狂嘯／破岩法師的秘術亦共鳴 // 🔮 幻術士魔杖：共鳴（👹 隱藏的魔族魔杖亦共鳴；🏴‍☠️ 漆黑水晶球亦共鳴）   // 🏅 共鳴：含蕾雅魔杖／冰之女王魔杖／惡魔鐮刀／黑法師之杖／🔧巴風特魔杖（👑惡魔王魔杖已改為魔爆 eff:magicburst）
+const WAND_LIGHTARROW_IDS = ['wpn_oakwand', 'wpn_38', 'wpn_witchwand', 'wpn_manawand', 'wpn_crystalwand', 'wpn_baless', 'wpn_wand_rasta', 'wpn_red_crystalwand', 'wpn_laia_wand', 'wpn_icequeen_wand', 'wpn_demon_scythe', 'wpn_darkmage_wand', 'wpn_baphomet_wand', 'wpn_illu_wand', 'wpn_demon_wand_hidden', 'wpn_dark_crystalball', 'wpn_steel_manawand_blue', 'relic_amp_staff', 'relic_elder_thunder', 'relic_cerberus_wand', 'relic_evillizard_eye', 'relic_lightbeam_wand', 'relic_warlock_grimoire', 'relic_windking_roar', 'relic_rockmage_secret', 'wpn_onmyoji_fan', 'relic_sr_kyuubi_wand', 'relic_water_orb', 'relic_unsealed_baphomet_wand', 'wpn_angel_wand'];   // 😇 v3.7.74 天使魔杖亦共鳴   // 🏺 v3.7.20 解除封印的巴風特魔杖亦共鳴   // 🏺 v3.5.27 水靈的魔力珠亦共鳴（一般限定＝wandLightArrowProc 開頭 classicMode 早退）   // 🌅 日出之國：陰陽師的扇子（傳說）＋九尾妖狐的怒火（遺物）亦共鳴   // 🏺 遺物 安普長老的拐杖／長老的雷電能量／三頭犬魔杖／邪惡蜥蜴的眼瞳／光束強化魔杖／風精靈王的狂嘯／破岩法師的秘術亦共鳴 // 🔮 幻術士魔杖：共鳴（👹 隱藏的魔族魔杖亦共鳴；🏴‍☠️ 漆黑水晶球亦共鳴）   // 🏅 共鳴：含蕾雅魔杖／冰之女王魔杖／惡魔魔杖／黑法師之杖／🔧巴風特魔杖（👑惡魔王魔杖已改為魔爆 eff:magicburst）
 // 固定遺物變體沿用原型的共鳴資格，讓玩家、傭兵與資訊欄共用同一份 ID 清單。
 (function inheritRelicWandResonance() {
     let original = new Set(WAND_LIGHTARROW_IDS);
@@ -2822,31 +2848,71 @@ function dualWieldOffhandOk() {
     return player.cls === 'warrior' && player.skills.includes('sk_warrior_dualaxe')
         && player.eq.wpn && warriorDualWieldWpnOk(player.eq.wpn.id);
 }
-// ⚔️ 迅猛雙斧：副手單手鈍器追加一次完整一般攻擊（第二攻擊來源·獨立命中·吃狂暴；副手不重複觸發出血/弱點等主手特效）
-function dualWieldOffhandAttack(t) {
-    if (!t || t.curHp <= 0 || t._dead) return;
-    if (!dualWieldOffhandOk() || !player.eq.offwpn) return;
+// 雙匕首和迅猛雙斧共用副手欄位，只有雙斧有獨立攻擊計時器。
+function darkDualDaggerLearned(actor = player) {
+    return !!(actor && actor.cls === 'dark' && actor.lv >= 15 &&
+        actor.skills && actor.skills.includes('sk_dark_dualdagger'));
+}
+function dualDaggerRate(actor = player) {
+    if (!darkDualDaggerLearned(actor)) return 0;
+    return Math.min(23, 15 + Math.floor((actor.lv - 15) / 5));
+}
+function isOneHandDagger(id) {
+    const d = DB.items[id];
+    return !!(d && d.type === 'wpn' && !d.isArrow && !isTwoHandedWpn(d) && getWeaponTags(id).includes('匕首'));
+}
+function dualDaggerOffhandOk(actor = player) {
+    return !!(darkDualDaggerLearned(actor) && actor.eq && actor.eq.wpn && isOneHandDagger(actor.eq.wpn.id));
+}
+function dualOffhandWeaponOk(id) {
+    return player.cls === 'dark'
+        ? dualDaggerOffhandOk() && isOneHandDagger(id)
+        : !!(dualWieldOffhandOk() && warriorDualWieldWpnOk(id));
+}
+function dualDaggersReady(actor = player) {
+    if (!dualDaggerOffhandOk(actor)) return false;
+    const { wpn, offwpn, shield } = actor.eq;
+    return !!(offwpn && !shield && offwpn !== wpn && (!wpn.uid || wpn.uid !== offwpn.uid) && isOneHandDagger(offwpn.id));
+}
+function daggerOffhandStats(actor) {
+    const base = actor.d, delta = base.daggerOffDelta;
+    if (!delta) return base;
+    // 副手只在本次揮擊替換主手加成，不修改角色的常駐能力。
+    const stats = Object.create(base);
+    for (const key in delta) stats[key] = (base[key] || 0) + delta[key];
+    return stats;
+}
+function tryDualDaggerAttack(t) {
+    if (dualDaggersReady() && Math.random() * 100 < dualDaggerRate()) dualWieldOffhandAttack(t, true);
+}
+function dualWieldOffhandAttack(t, dagger = false) {
+    if (!t || t.curHp <= 0 || t._dead || !player.eq.offwpn) return;
+    if (dagger ? !dualDaggersReady() : !(dualWieldOffhandOk() && warriorDualWieldWpnOk(player.eq.offwpn.id))) return;
+    const skillName = dagger ? '雙匕首' : '迅猛雙斧';
     let owpn = DB.items[player.eq.offwpn.id];
     let dice = owpn ? (t.s === 'L' ? owpn.dmgL : owpn.dmgS) : 2;
-    let res = getPhysicalDmg(dice, t, owpn, null, false, false, false, false, player.eq.offwpn);   // 副手獨立命中判定（可未命中）；傳入副手實例→屬性詞綴用副手自身（祝福/遠古已於 recompute 計入 global d）
+    const evaded = t.er && roll(1, 100) <= t.er;
+    const res = evaded ? { hit: false } : getPhysicalDmg(dice, t, owpn, null, false, false, false, false, player.eq.offwpn);   // 副手獨立命中判定（可未命中）；傳入副手實例→屬性詞綴用副手自身（祝福/遠古已於 recompute 計入 global d）
     if (!res.hit) {
         if (typeof vfxMiss === 'function') vfxMiss(t);
-        logCombat(`<span class="font-bold" style="color:#fbbf24;">【迅猛雙斧】</span>副手追擊 <span class="${getMobColor(t.lv)}">${t.n}</span> 未命中。`, 'miss');
+        logCombat(`<span class="font-bold" style="color:#fbbf24;">【${skillName}】</span>副手追擊 <span class="${getMobColor(t.lv)}">${t.n}</span> 未命中。`, 'miss');
         // 新遺物的攻擊觸發不要求命中；指定副手避免重複判定娃娃，舊武器維持原頻率。
-        if (owpn && owpn.relicBaseId && typeof weaponSpellProc === 'function') weaponSpellProc(t, false, player.eq.offwpn);
+        if ((dagger || owpn.relicBaseId) && typeof weaponSpellProc === 'function') weaponSpellProc(t, false, player.eq.offwpn);
         return;
     }
     // ⚔️ v3.5.97 副手武器自身的即死 proc（比照主手 js/04 命中後先判即死→成功則不再跑一般扣血）
     if (typeof offhandInstakillProc === 'function' && offhandInstakillProc(player.eq.offwpn, owpn, t)) return;
     let dmg = res.dmg;
-    if (player.skills.includes('sk_warrior_berserk') && Math.random() < 0.05) dmg *= 2;   // ⚔️ 狂暴：副手亦為一般攻擊
+    if (!dagger && player.skills.includes('sk_warrior_berserk') && Math.random() < 0.05) dmg *= 2;   // ⚔️ 狂暴：副手亦為一般攻擊
     if (typeof offhandDmgMods === 'function') dmg = offhandDmgMods(owpn, t, dmg);   // ⚔️ v3.5.97 副手扣血前的傷害修飾（selfBreakProc／eleBonusDmg）
     dmg = Math.max(1, dmg);
     t.curHp -= dmg; if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(t, dmg, 'melee'); t.justHit = getWpnEle(player.eq.offwpn, owpn); mobWake(t);   // 🌅 巨大骷髏：副手視為近距離
+    const hardBefore = owpn.hardskinFireProc ? mobHardSkin(t) : 0;
     if (t.curHp > 0) wearHardSkin(t, player.eq.offwpn.id, res.heavy, false, true, player.classicMode);
-    if (typeof offhandAfterHit === 'function') offhandAfterHit(player.eq.offwpn, owpn, t, dmg);   // ⚔️ v3.5.97 副手扣血後的 proc（procHealFlat／procBurn／onHitEleDmg）
+    if (typeof offhandAfterHit === 'function') offhandAfterHit(player.eq.offwpn, owpn, t, dmg, hardBefore);   // ⚔️ v3.5.97 副手扣血後的 proc（procHealFlat／procBurn／onHitEleDmg）
+    if (dagger && t.curHp > 0) playerDaggerHitEffects(t, player.eq.offwpn, dmg);
     let mark = (res.heavy && res.crit) ? '會心一擊' : (res.crit ? '爆擊' : (res.heavy ? '重擊' : ''));
-    logCombat(`<span class="font-bold" style="color:#fbbf24;text-shadow:0 0 6px #d97706;">【迅猛雙斧】</span>副手 ${owpn.n} 追擊 <span class="${getMobColor(t.lv)}">${t.n}</span>，造成 ${dmg} 點傷害${mark?'（'+mark+'!）':''}。`, 'player');
+    logCombat(`<span class="font-bold" style="color:#fbbf24;text-shadow:0 0 6px #d97706;">【${skillName}】</span>副手 ${owpn.n} 追擊 <span class="${getMobColor(t.lv)}">${t.n}</span>，造成 ${dmg} 點傷害${mark?'（'+mark+'!）':''}。`, 'player');
     let idx = mapState.mobs.findIndex(m => m && m.uid === t.uid);
     if (t.curHp <= 0) { if (idx !== -1) killMob(idx); }
     else renderMobs();
@@ -2854,13 +2920,13 @@ function dualWieldOffhandAttack(t) {
     //   ⚠️ 擺在擊殺結算「之後」＝比照主手（playerAttack 先 killMob 再呼叫 weaponSpellProc），該函式內部自帶目標死亡處理與轉移。
     if (typeof weaponSpellProc === 'function') weaponSpellProc(t, true, player.eq.offwpn);
 }
-// ⚔️ 迅猛雙斧：副手武器有效性同步——主手不再可雙持／失去迅猛雙斧／副手武器不合格時，退回背包
+// 換裝、讀檔或技能異動後，不再符合雙持條件的副手退回背包。
 function syncDualWield() {
-    if (player.eq.offwpn && (!dualWieldOffhandOk() || !warriorDualWieldWpnOk(player.eq.offwpn.id))) {
+    if (player.eq.offwpn && (player.cls === 'dark' ? !dualDaggersReady() : !dualOffhandWeaponOk(player.eq.offwpn.id))) {
         let e = player.eq.offwpn;
         if (!invMergeBack(e)) player.inv.push(e);   // 🔒 v3.6.92 單一真相 invMergeBack（js/01）
         player.eq.offwpn = null;
-        logSys('副手武器已卸下（不符迅猛雙斧雙持條件）。');
+        logSys('副手武器已卸下（不符雙持條件）。');
     }
 }
 // ⚔️ 反彈精通：觸發忍耐被動時，額外對攻擊者發動一次普通攻擊（副手有雙持武器則主副手各一次）
@@ -2946,7 +3012,7 @@ function isWandWeapon(d) {
         d = base;
     }
     return !!(d && d.type === 'wpn' && (d.isWand || /魔杖|法杖/.test(d.n || '') || (/杖/.test(d.n || '') && !/權杖/.test(d.n || ''))));
-}   // 🔮 d.isWand：名稱非「杖」但實為單手魔杖者（惡魔鐮刀）顯式標記
+}   // 🔮 d.isWand 可明確指定魔杖類型，不受顯示名稱影響。
 // 💧 一般攻擊命中回 MP 的恢復量（單一真相·玩家/傭兵/tooltip 共用）：mpOnHitAmt 固定量最優先（邪惡蜥蜴的眼瞳 +6）；
 //    否則 = mpOnHitBase（預設 1·鋼鐵瑪那魔杖 2）＋ 突破安定值 6 之後每 +1 再多恢復 1。en 需先過 capWpnEn。
 function mpOnHitAmount(wpn, en) {
@@ -2961,7 +3027,7 @@ function illuLvMult(a){ return 1; }   // 🔧 幻術士等級加成 (1+等級/50
 function qiguPlayerAttack(target, wpn) {
     let d = player.d;
     if (target.curHp === target.hp && target.beh === '被動') target._delayTicks = 30;   // 命中滿血被動怪：3秒延遲（同魔法攻擊）
-    if (wpn && wpn.procInstakill) { let _pk = wpn.procInstakill; let _thp = target.hp || 1; if ((!_pk.maxLv || target.lv <= _pk.maxLv) && tryInstakill(target, { p: _pk.p, tag: _pk.tag || null }, wpn.n, mapState.targetIdx)) { if (_pk.healPct) { player.hp = Math.min(player.mhp, player.hp + Math.max(1, Math.floor(_thp * _pk.healPct))); updateUI(); } return; } }   // 🏺 遺物 曼陀羅之靈：奇古獸即死 proc（playerAttack 的 procInstakill 早退在 qigu 分支前→此處補上·傭兵版走 allyWeaponProcs 已含）；🐍 阿茲特獻祭亡靈 healPct：即死恢復被消滅敵人 HP%
+    if (wpn && wpn.procInstakill && tryWeaponInstakill(player, wpn, target)) return;
     if (player.d.instakillFull && target.curHp === target.hp && tryInstakill(target, { p: player.d.instakillFull, tag: null }, '隱蔽的死亡草葉', mapState.targetIdx)) return;   // 🏺 遺物 隱蔽的死亡草葉：奇古獸普攻命中滿血怪即死（斗篷 req:all·幻術士亦可穿）
     let dice = (target.s === 'L') ? wpn.dmgL : wpn.dmgS;
     let ele = 'none';
@@ -2993,7 +3059,7 @@ function qiguPlayerAttack(target, wpn) {
         player.mp = Math.min(player.mmp, player.mp + mpOnHitAmount(wpn, _en)); updateUI();
     }
     magicStrikeProc(target);            // 魔擊（力量魔法杖）
-    weaponSpellProc(target);            // 附魔施放：spellProc/procSkill/procPoison/procStatusSkill（巴風特魔杖/冰之女王魔杖/死亡之指等）
+    weaponSpellProc(target, true);            // 附魔施放：spellProc/procSkill/procPoison/procStatusSkill（巴風特魔杖/冰之女王魔杖/死亡之指等）
 }
 // 奇古獸武器特效（隨強化提升機率）：共鳴=幻影衝擊(80~160無屬性固定)、寒冰=心靈破壞(玩家最大MP5%、不耗MP)
 function qiguWeaponProc(target, wpn) {

@@ -2,6 +2,16 @@
 
 // 1. 定義製作配方
 const CRAFT_RECIPES = {
+    // 巴蘭只收同部位的 +4 原件，不降級消耗更高強化的裝備。
+    npc_balan: ['helm', 'armor', 'gloves', 'boots'].map(slot => ({
+        result: 'arm_deepbluepirate_' + slot,
+        req: [
+            { id: 'arm_bluepirate_' + slot, en: 4, cnt: 1 },
+            { id: 'mat_black_blood', cnt: 10 }, { id: 'new_item_mermaid_scale', cnt: 10 },
+            { id: 'new_item_152', cnt: 1 }, { id: 'new_item_155', cnt: 1 },
+            { id: 'new_item_158', cnt: 1 }, { id: 'new_item_161', cnt: 1 }
+        ]
+    })),
     // 💍 賽巴斯（奇岩 寶石加工坊）：4 屬性戒指（神聖獨角獸之角×5＋月光之氣息×1＋粗糙的米索莉塊×50＋魔法寶石×30＋四種高品質寶石各×5＋金幣200萬）＋4 精靈皮帶（皮帶×1＋對應龍鱗×3＋元素石×5）
     npc_sebas: [
         { result: 'acc_ring_magic', req: [{ id: 'mat_unicorn_horn', cnt: 5 }, { id: 'mat_moonlight_breath', cnt: 1 }, { id: 'new_item_164', cnt: 50 }, { id: 'new_item_150', cnt: 30 }, { id: 'new_item_159', cnt: 5 }, { id: 'new_item_156', cnt: 5 }, { id: 'new_item_162', cnt: 5 }, { id: 'new_item_153', cnt: 5 }, { id: 'gold', cnt: 2000000 }] },
@@ -890,6 +900,8 @@ let RECIPE_BY_RESULT = null;
 function buildRecipeIndex() {
     RECIPE_BY_RESULT = {};
     for (let npc in CRAFT_RECIPES) for (let r of CRAFT_RECIPES[npc]) {
+        // 指定強化值的裝備需由本人交給鐵匠，不能當作一般中間材料遞迴補製。
+        if (r.req?.some(req => req.en != null)) continue;
         if (!RECIPE_BY_RESULT[r.result]) RECIPE_BY_RESULT[r.result] = r;
     }
 }
@@ -915,15 +927,21 @@ function _whReadCached() {
     if (typeof queueMicrotask === 'function') queueMicrotask(clear); else Promise.resolve().then(clear);
     return w;
 }
-function whCountId(id) {
-    if (id === 'gold') return 0;   // 倉庫金幣不列入材料計算
-    try { let w = _whReadCached(); return w.items.filter(i => i.id === id && !i.lock).reduce((s, i) => s + i.cnt, 0); } catch (e) { return 0; }   // 🔒 鎖定件不算可用材料（與 whConsumeId 同口徑，否則會「顯示可做卻材料不足」）
+function matchesCraftItem(item, id, en) {
+    return item.id === id && !item.lock && (en == null || (item.en || 0) === en);
 }
-function whConsumeId(id, n) {   // 自倉庫扣除最多 n 個（白板/低強化優先），回傳實際扣除數
+function craftMaterialName(id, en) {
+    return (en == null ? '' : '+' + en + ' ') + (DB.items[id]?.n || id);
+}
+function whCountId(id, en) {
+    if (id === 'gold') return 0;   // 倉庫金幣不列入材料計算
+    try { let w = _whReadCached(); return w.items.filter(i => matchesCraftItem(i, id, en)).reduce((s, i) => s + i.cnt, 0); } catch (e) { return 0; }   // 🔒 鎖定件不算可用材料（與 whConsumeId 同口徑，否則會「顯示可做卻材料不足」）
+}
+function whConsumeId(id, n, en) {   // 自倉庫扣除最多 n 個（白板/低強化優先），回傳實際扣除數
     if (n <= 0) return 0;
     try {
         let w = loadWarehouse();
-        let need = n, stacks = w.items.filter(i => i.id === id && !i.lock);   // 🔒 鎖定件不得當材料銷毀（與三個客製製作 findXxxSource 一致）
+        let need = n, stacks = w.items.filter(i => matchesCraftItem(i, id, en));   // 🔒 鎖定件不得當材料銷毀（與三個客製製作 findXxxSource 一致）
         if (_itemTransaction && !(stacks.reduce((sum, i) => sum + i.cnt, 0) >= n)) _itemTransactionAbort('倉庫材料不足，操作已取消。');
         stacks.sort((a, b) => (((a.en||0)*100)+(a.anc?10:0)+(a.bless?10:0)+(a.attr?10:0)+(a.seteff?50:0)) - (((b.en||0)*100)+(b.anc?10:0)+(b.bless?10:0)+(b.attr?10:0)+(b.seteff?50:0)));
         for (let st of stacks) { if (need <= 0) break; let d = Math.min(st.cnt, need); if (d > 0 && st.bless === true) _craftBlessCount += d; st.cnt -= d; need -= d; }   // 🔧 v3.1.27 倉庫祝福裝備材料件數累加
@@ -991,7 +1009,12 @@ function _lkWhLockedIdx() {
     return idx;
 }
 function _lkInvalidateWhCache() { _lkWhIdx = null; _whSyncCache = null; }   // 倉庫寫入後由 js/12 saveWarehouse 呼叫，避免存/取後提示數字還是舊的（⚡ v3.5.93 同步快照一併清，否則同一區塊內先扣倉庫再重算會讀到扣除前的量）
-function lockedCountId(id) {
+function lockedCountId(id, en) {
+    if (en != null) {
+        const count = items => items.reduce((sum, item) => sum +
+            (item.lock && item.id === id && (item.en || 0) === en ? (item.cnt || 1) : 0), 0);
+        return count(player.inv) + count(_whReadCached().items);
+    }
     let n = player.inv.filter(i => i.id === id && i.lock).reduce((s, i) => s + (i.cnt || 1), 0);
     return n + (_lkWhLockedIdx()[id] || 0);
 }
@@ -1012,9 +1035,9 @@ function questConsumeId(id, n) {
     if (_itemTransaction && need > 0) _itemTransactionAbort('兌換材料扣除不足，操作已取消。');
 }
 
-function invCountId(id) {
+function invCountId(id, en) {
     if (id === 'gold') return player.gold;
-    return player.inv.filter(i => i.id === id && !i.lock).reduce((s, i) => s + i.cnt, 0) + whCountId(id);   // 🔧 含倉庫存量　🔒 鎖定件不列入
+    return player.inv.filter(i => matchesCraftItem(i, id, en)).reduce((s, i) => s + i.cnt, 0) + whCountId(id, en);   // 🔧 含倉庫存量　🔒 鎖定件不列入
 }
 function buildPool() {
     let pool = { gold: player.gold };
@@ -1037,8 +1060,17 @@ function simulateMake(id, count, pool, depth) {
     pool[id] = (pool[id] || 0) + (batches * y - remain);
     return true;
 }
+// 預覽、缺料計算與實際扣料使用相同的強化值條件。
+function recipePool(recipe) {
+    if (!RECIPE_BY_RESULT) buildRecipeIndex();
+    const pool = buildPool();
+    for (const req of recipe.req) {
+        if (req.en != null) pool[req.id] = invCountId(req.id, req.en);
+    }
+    return pool;
+}
 function simRecipe(recipe, count) {
-    let pool = buildPool();
+    let pool = recipePool(recipe);
     for (let req of recipe.req) if (!simulateMake(req.id, req.cnt * count, pool, 0)) return false;
     return true;
 }
@@ -1054,16 +1086,16 @@ function materialObtainable(id, cnt) {
     if (!RECIPE_BY_RESULT) buildRecipeIndex();
     return simulateMake(id, cnt, buildPool(), 0);
 }
-function consumeMaterialById(id, n) {
-    if (_itemTransaction && !(invCountId(id) >= n)) _itemTransactionAbort('製作材料或金幣不足，操作已取消。');
+function consumeMaterialById(id, n, en) {
+    if (_itemTransaction && !(invCountId(id, en) >= n)) _itemTransactionAbort('製作材料或金幣不足，操作已取消。');
     if (id === 'gold') { player.gold -= n; return; }
-    let need = n, stacks = player.inv.filter(i => i.id === id && !i.lock), _gone = new Set();   // 🔒 鎖定件不得當材料銷毀
+    let need = n, stacks = player.inv.filter(i => matchesCraftItem(i, id, en)), _gone = new Set();   // 🔒 鎖定件不得當材料銷毀
     // ⚠️ 排序鍵須與 whConsumeId(倉庫) 完全一致，含 seteff（席琳套裝詞綴）權重 50，否則同一件裝備
     //    放背包會被和白板同權重誤吃、放倉庫卻被正確排到最後。
     stacks.sort((a, b) => (((a.en||0)*100)+(a.anc?10:0)+(a.bless?10:0)+(a.attr?10:0)+(a.seteff?50:0)) - (((b.en||0)*100)+(b.anc?10:0)+(b.bless?10:0)+(b.attr?10:0)+(b.seteff?50:0)));
     for (let st of stacks) { if (need <= 0) break; let d = Math.min(st.cnt, need); if (d > 0 && st.bless === true) _craftBlessCount += d; st.cnt -= d; need -= d; if (st.cnt <= 0) _gone.add(st.uid); }   // 🔧 v3.1.27 祝福裝備材料件數累加（供 doCraft 逐件強制祝福）
     if (_gone.size) player.inv = player.inv.filter(i => !_gone.has(i.uid));   // ⚠️ uid 精準移除（舊寫法 i.cnt>0 會誤刪 cnt 未定義的舊物品）
-    if (need > 0) need -= whConsumeId(id, need);   // 🔧 背包不足：自倉庫扣除
+    if (need > 0) need -= whConsumeId(id, need, en);   // 🔧 背包不足：自倉庫扣除
     if (_itemTransaction && need > 0) _itemTransactionAbort('製作材料扣除不足，操作已取消。');
 }
 function ensureMaterial(id, count, depth) {
@@ -1097,20 +1129,18 @@ function craftReqHtml(reqArr) {
             let color = hasCnt >= req.cnt ? 'text-green-400' : 'text-red-400';   // 金幣無法合成
             return `<span class="text-sm font-bold leading-none"><span class="${color}">${hasCnt}</span>/${req.cnt} 金幣</span>`;
         }
-        let reqItem = DB.items[req.id];
-        let hasCnt = invCountId(req.id);   // 🔧 含倉庫存量
+        let hasCnt = invCountId(req.id, req.en);   // 🔧 含倉庫存量
         let color, extra = '';
         if (hasCnt >= req.cnt) color = 'text-green-400';
-        else if (materialObtainable(req.id, req.cnt)) { color = 'text-amber-400'; extra = '<span class="text-amber-400 text-xs ml-0.5">(可合成)</span>'; }
+        else if (req.en == null && materialObtainable(req.id, req.cnt)) { color = 'text-amber-400'; extra = '<span class="text-amber-400 text-xs ml-0.5">(可合成)</span>'; }
         else color = 'text-red-400';
-        let _lk = (hasCnt < req.cnt) ? lockedCountId(req.id) : 0;   // ⚡ v3.5.89 收成區域變數：原本同一行對同一 id 呼叫兩次（各自跑一趟倉庫）
+        let _lk = (hasCnt < req.cnt) ? lockedCountId(req.id, req.en) : 0;   // ⚡ v3.5.89 收成區域變數：原本同一行對同一 id 呼叫兩次（各自跑一趟倉庫）
         if (_lk > 0) extra += `<span class="text-slate-400 text-xs ml-0.5">(另有 ${_lk} 個已上鎖不計)</span>`;   // 🔒 v3.5.87 顯示口徑＝扣除口徑·但要讓玩家知道差額在鎖定件
-        return `<span class="text-sm font-bold leading-none"><span class="${color}">${hasCnt}</span>/${req.cnt} ${reqItem.n}${extra}</span>`;
+        return `<span class="text-sm font-bold leading-none"><span class="${color}">${hasCnt}</span>/${req.cnt} ${craftMaterialName(req.id, req.en)}${extra}</span>`;
     }).join('<span class="text-slate-500 mx-2 leading-none">+</span>');
 }
 function craftShortfall(recipe, count) {
-    if (!RECIPE_BY_RESULT) buildRecipeIndex();
-    let pool = buildPool(), lack = {};
+    let pool = recipePool(recipe), lack = {};
     function take(id, n) {
         if (n <= 0) return;
         let avail = pool[id] || 0, use = Math.min(avail, n);
@@ -1144,7 +1174,7 @@ function doCraft(npcId, recipeIdx, sherine) {   // 🔮 sherine 參數保留簽�
         // 材料不足以製作 1 個：列出實際缺少的最底層材料/金幣，方便判斷
         let lack = craftShortfall(recipe, 1);
         let parts = Object.keys(lack).map(id => id === 'gold'
-            ? `金幣 ${lack[id]}` : `${(DB.items[id] && DB.items[id].n) || id} ${lack[id]}`);
+            ? `金幣 ${lack[id]}` : `${craftMaterialName(id, recipe.req.find(q => q.id === id)?.en)} ${lack[id]}`);
         // 🔮 席琳製作：身上與倉庫都沒有席琳結晶時，一併列入缺少清單
         if (sherine && invCountId('sherine_crystal') < 1) {
             parts.push('席琳結晶 1');
@@ -1166,10 +1196,10 @@ function doCraft(npcId, recipeIdx, sherine) {   // 🔮 sherine 參數保留簽�
 
     // 前置：自動補製不足的中間物品（maxMakeRecipe 已確認整體可行）
     _craftBlessCount = 0;   // 🔧 v3.1.27 歸零：本次製作消耗到的「祝福裝備」材料件數（ensureMaterial 中間物消耗＋下方直接消耗都會累加·含倉庫）
-    for (let r of recipe.req) ensureMaterial(r.id, r.cnt * makeCount, 0);
+    for (let r of recipe.req) if (r.en == null) ensureMaterial(r.id, r.cnt * makeCount, 0);
 
     // 扣除材料 × makeCount（跨堆疊、白板/低強化優先；🔧 背包不足時自動扣共用倉庫，統一走 consumeMaterialById）
-    for (let r of recipe.req) consumeMaterialById(r.id, r.cnt * makeCount);
+    for (let r of recipe.req) consumeMaterialById(r.id, r.cnt * makeCount, r.en);
 
     // 🔮 席琳製作：扣除結晶（每件 1 個；🔧 背包優先、不足扣倉庫）
     if (sherine) consumeMaterialById('sherine_crystal', makeCount);
@@ -1359,6 +1389,7 @@ function pandoraIsPlayerWearableEquip(id, d) {
 }
 
 function pandoraBuyOrderAllowed(id) {
+    if (id === 'wpn_jade_dagger') return false;   // 翡翠短劍僅由指定怪物掉落，避免收購委託額外生成。
     let d = DB.items[id];
     if (!d || !d.n || d.relic || d.remains || d.doll) return false;
     if (pandoraIsEarring(id, d)) return false;
@@ -1832,7 +1863,7 @@ window.onload = () => {
 (function(){
     let tipEl = null, ICON2ID = null;
     const TYPE_LABEL = { wpn:'武器', arm:'防具', acc:'飾品', scroll:'卷軸', pot:'藥水', skillbk:'魔法書', etc:'道具', material:'素材' };
-    const STAT_LABEL = { ac:'AC', mr:'魔防(MR)', dr:'傷害減免', er:'迴避(ER)', str:'力量', dex:'敏捷', con:'體質', int:'智力', wis:'精神', cha:'魅力', mhp:'HP上限', mmp:'MP上限', hpR:'HP恢復', mpR:'MP恢復', resFire:'火屬性抗性', resWater:'水屬性抗性', resEarth:'地屬性抗性', resWind:'風屬性抗性', meleeHit:'近距離命中', rangedHit:'遠距離命中', meleeDmg:'近距離傷害', rangedDmg:'遠距離傷害', mdmg:'魔法傷害', extraHit:'額外命中', extraDmg:'額外傷害' };
+    const STAT_LABEL = { ac:'AC', mr:'魔防(MR)', dr:'傷害減免', er:'迴避(ER)', str:'力量', dex:'敏捷', con:'體質', int:'智力', wis:'精神', cha:'魅力', mhp:'HP上限', mmp:'MP上限', hpR:'HP恢復', mpR:'MP恢復', resFire:'火屬性抗性', resWater:'水屬性抗性', resEarth:'地屬性抗性', resWind:'風屬性抗性', meleeHit:'近距離命中', rangedHit:'遠距離命中', meleeDmg:'近距離傷害', rangedDmg:'遠距離傷害', mdmg:'魔法傷害', magicHit:'魔法命中', extraHit:'額外命中', extraDmg:'額外傷害' };
     const EFF_LABEL = { moonburst:'月光爆裂', pierce:'穿透', dice_death:'即死', haste:'自我加速', immStone:'免疫石化', mp_drain:'命中恢復MP', crush:'重擊', cleave:'切割' };
     function sgn(v){ return (v>=0?'+':'') + v; }
     // ⚠️ 先定義者勝：多件物品可能共用同一張圖（例：沙哈之箭借用 箭.png），後者若覆蓋 key 會讓前者的 hover tooltip 顯示成後者。
@@ -1840,7 +1871,7 @@ window.onload = () => {
     function getTip(){ if(!tipEl){ tipEl = document.createElement('div'); tipEl.className = 'game-tooltip'; document.body.appendChild(tipEl); } return tipEl; }
     function hideTip(){ if(tipEl){ tipEl.style.display = 'none'; tipEl._id = null; } }   // ⚠️ 一併清單例快取鍵：鍵只含 uid，物品「原地」變動（強化 +N／碧恩屬性賦予）後 uid 不變 → 不清就會一直顯示改動前的舊內容
     // ===== 技能 tooltip（技能頁：游標移到技能上顯示能力）=====
-    const SK_TYPE = { atk:'攻擊', heal:'治癒', buff:'增益', manual:'手動', convert:'轉換', summon:'召喚' };
+    const SK_TYPE = { passive:'被動', atk:'攻擊', heal:'治癒', buff:'增益', manual:'手動', convert:'轉換', summon:'召喚' };
     const SK_ELE = { fire:'火', water:'水', earth:'地', wind:'風', none:'無' };
     const SK_STAT2 = { ac:'AC', mr:'魔防', dr:'傷害減免', er:'迴避', str:'力量', dex:'敏捷', con:'體質', int:'智力', wis:'精神', cha:'魅力', extraDmg:'額外傷害', extraHit:'額外命中', magicDmg:'魔法傷害', extraMp:'額外MP', mpR:'MP恢復', hpR:'HP恢復', meleeHit:'近距命中', rangedHit:'遠距命中', meleeDmg:'近距傷害', rangedDmg:'遠距傷害', resFire:'火屬性抗性', resWater:'水屬性抗性', resEarth:'地屬性抗性', resWind:'風屬性抗性' };
     const SK_MEFF = { teleport:'瞬間移動', sense:'能量感測', recall:'回村', charm:'迷魅', barrier:'隔絕無敵（無法攻擊/施法/用道具・不受任何傷害・不自然恢復）' };
@@ -1849,7 +1880,8 @@ window.onload = () => {
         let tc = sk.type==='atk'?'text-cyan-300':(sk.type==='heal'?'text-green-300':(sk.type==='manual'?'text-amber-300':'text-purple-300'));
         let parts = [];
         parts.push(`<div class="font-bold text-base ${tc}" style="margin-bottom:2px;">${sk.n}</div>`);
-        parts.push(`<div class="text-slate-400" style="font-size:11px;margin-bottom:4px;">${SK_TYPE[sk.type]||'技能'}${sk.tier?(' ・ 第'+sk.tier+'階'):''}</div>`);
+        const tierName = sk.reqD !== undefined && sk.reqM === undefined ? darkSkillTierLabel(sk.tier) : (sk.tier ? '第'+sk.tier+'階' : '');
+        parts.push(`<div class="text-slate-400" style="font-size:11px;margin-bottom:4px;">${SK_TYPE[sk.type]||'技能'}${tierName ? ' ・ '+tierName : ''}</div>`);
         let meta = [];
         let needLv = (typeof skillReqLv==='function') ? skillReqLv(sk, sid) : undefined;
         if(needLv !== undefined) meta.push('需求 Lv.'+needLv);
@@ -1918,7 +1950,7 @@ window.onload = () => {
             if(ex.length) parts.push(`<div class="text-slate-300">${ex.join(' / ')}</div>`);
         } else if(d.type === 'arm' || d.type === 'acc'){
             let st = [];
-            ['ac','mr','dr','er','str','dex','con','int','wis','cha','mhp','mmp','hpR','mpR','resFire','resWater','resEarth','resWind','meleeHit','rangedHit','meleeDmg','rangedDmg','mdmg','extraHit','extraDmg'].forEach(k => {
+            ['ac','mr','dr','er','str','dex','con','int','wis','cha','mhp','mmp','hpR','mpR','resFire','resWater','resEarth','resWind','meleeHit','rangedHit','meleeDmg','rangedDmg','mdmg','magicHit','extraHit','extraDmg'].forEach(k => {
                 if(d[k] !== undefined && d[k] !== 0) st.push(`${STAT_LABEL[k]||k} ${sgn(k === 'ac' ? -d[k] : d[k])}`);   // 🔧 AC 顯示取負（ac:3 ＝ 防禦 AC-3，越低越好），與背包資訊欄一致
             });
             if(st.length) parts.push(`<div class="text-slate-300">${st.join(' / ')}</div>`);
@@ -1964,17 +1996,7 @@ window.onload = () => {
             if(d.procPoisonPct) _eff.push(`附毒（命中附加每秒該次傷害${d.procPoisonPct.pct || 50}%的中毒，最多1層，持續${d.procPoisonPct.dur || 6}秒）`);   // 🌅 毒鵺的黑尾
             if(d.iaiCrit) _eff.push('居合必定爆擊');   // 🌅 鐮鼬的尾刃
             if(d.heavyBonusDmg) _eff.push(`重擊時額外傷害+${d.heavyBonusDmg}`);   // 🌅 牛鬼的斷角
-            if(d.procStatusSkill) {
-                let _statusName = (DB.skills[d.procStatusSkill.skId] && DB.skills[d.procStatusSkill.skId].n) || '異常狀態';
-                _eff.push(`異常攻擊 ${d.procStatusSkill.rate || 0}%（命中時造成${_statusName}）`);
-            }
-            if(d.procStatus && d.procStatus.kind) _eff.push(`異常攻擊 ${d.procStatus.rate || 0}%（攻擊時使目標${(typeof STATUS_NAME !== 'undefined' && STATUS_NAME[d.procStatus.kind]) || '異常狀態'} ${d.procStatus.dur || 6} 秒）`);   // 🕸️ v3.7.75 深紅之弩：束縛
-            if(d.procPoison)          _eff.push(`中毒 ${d.procPoison.rate || 0}%（命中時使目標中毒${d.procPoison.dur ? `，持續${d.procPoison.dur}秒` : ''}）`);
-            else if(d.procPoisonRate) _eff.push(`中毒 ${d.procPoisonRate}%（命中時使目標中毒）`);
-            if(d.procInstakill) {
-                let _ik = d.procInstakill, _ikCond = _ik.tag === 'undead' ? '不死系' : (_ik.hpBelow ? `HP低於${Math.round(_ik.hpBelow * 100)}%` : '非首領');
-                _eff.push(`即死 ${Math.round((_ik.p || 0) * 100)}%（命中${_ikCond}目標時發動）`);
-            }
+            _eff.push(...itemInflictLabels(d));
             if(d.procBonusDmg)  _eff.push(`額外傷害 ${d.procBonusDmg.rate}%（攻擊時追加${d.procBonusDmg.dmg}點傷害）`);
             if(d.procDmgReduce) _eff.push(`傷害減免 ${d.procDmgReduce.rate}%（受傷時減少${d.procDmgReduce.amount}點傷害）`);
             if(d.allLures) _eff.push('誘捕萬用（視為持有全部誘捕狀態）');
@@ -2003,7 +2025,7 @@ window.onload = () => {
             if(d.silencedBonusDmg) _eff.push(`沉默專攻（攻擊沉默目標額外傷害+${d.silencedBonusDmg}）`);
             if(d.poisonedBonusDmg) _eff.push(`中毒專攻（攻擊中毒目標額外傷害+${d.poisonedBonusDmg}）`);
             if(d.slowedBonusDmg) _eff.push(`緩速專攻（攻擊緩速目標額外傷害+${d.slowedBonusDmg}）`);
-            if(d.immParalyzeBonusDmg) _eff.push(`強韌專攻（攻擊免疫麻痺目標額外傷害+${d.immParalyzeBonusDmg}）`);
+            if(d.immParalyzeBonusDmg) _eff.push(`強韌專攻（攻擊頭目、免疫麻痺或暈眩的目標時額外傷害+${d.immParalyzeBonusDmg}）`);
             if(typeof WAND_LIGHTARROW_IDS !== 'undefined' && WAND_LIGHTARROW_IDS.includes(id)) _eff.push('共鳴（攻擊時依智力免費施放光箭）');
             // 🔧 武器標籤特效（反擊/居合/鈍擊/出血）：來自 WEAPON_TAGS（非 eff 欄位），與背包資訊欄一致顯示
             if(d.type === 'wpn' && typeof getWeaponTags === 'function'){

@@ -182,6 +182,22 @@
         frame.style.transform = 'translateX(-50%)';
     }
 
+    // 裝備本身沒變時，只更新目前頁面上的數量，避免重新建立整頁圖片。
+    window.refreshEquipmentCount = function (item) {
+        const win = el('equipment-window');
+        if (!win || win.classList.contains('hidden')) return;
+        const slot = Array.from(el('equipment-window-slots').children).find(s => s.dataset.tipUid === String(item.uid));
+        if (!slot) return;
+        let count = slot.querySelector('.equipment-slot-count');
+        if (!(Number(item.en) > 0) && item.cnt > 1) {
+            if (!count) {
+                count = document.createElement('span');
+                count.className = 'equipment-slot-count';
+                slot.appendChild(count);
+            }
+            count.textContent = item.cnt.toLocaleString();
+        } else if (count) count.remove();
+    };
     window.refreshEquipmentWindow = function () {
         const win = el('equipment-window');
         if (!win || win.classList.contains('hidden')) return;

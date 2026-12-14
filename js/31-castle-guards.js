@@ -269,7 +269,7 @@ function guardAttackOnce(s, d, t) {
     dmg = Math.max(1, Math.floor(dmg) - (t.dr || 0));
     dmg += (typeof traumaPhysicalBonus === 'function') ? traumaPhysicalBonus(t) : 0;
     if (typeof markBossPhysicalHit === 'function') markBossPhysicalHit(t);
-    t.curHp -= dmg; if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(t, dmg, 'melee'); t.justHit = 'normal'; mobWake(t);
+    t.curHp -= dmg; if (typeof terrorVisageOnDamage === 'function') terrorVisageOnDamage(t, dmg, 'melee', s); t.justHit = 'normal'; mobWake(t);
     logCombat(`<span class="text-cyan-300">${s.form}</span> 攻擊 <span class="${getMobColor(t.lv)}">${t.n}</span>，造成 ${dmg}${r === 20 ? '（重擊）' : ''} 點傷害。`, 'player');
     if (t.curHp <= 0) { let i = mapState.mobs.findIndex(x => x && x.uid === t.uid); if (i !== -1) killMob(i); }
     else { try { renderMobs(); } catch (e2) {} }
@@ -278,6 +278,7 @@ function guardAttackOnce(s, d, t) {
 // 怪物一般攻擊打護衛（js/04 受害者池呼叫·比照 enemyAttackSummon）
 function enemyAttackGuard(mob, s) {
     if (!mob || mob.curHp <= 0 || !s || s._downed || (s.hp || 0) <= 0) return;
+    if (typeof infernoNoteAttack === 'function') infernoNoteAttack(mob, false, null, s);
     if (typeof _mobAnimTrigger === 'function') _mobAnimTrigger(mob, 'attack');
     let d = guardDerive(s);
     let st = mob.st || newMobStatus();
@@ -296,6 +297,7 @@ function enemyAttackGuard(mob, s) {
     dmg = Math.max(1, Math.floor(dmg * (typeof teamDmgReduceMult === 'function' ? teamDmgReduceMult(true) : 1)));
     if (typeof ironGuardTauntWeakensAttack === 'function' && ironGuardTauntWeakensAttack(mob)) dmg = Math.floor(dmg * 0.9);   // 🔮 鐵衛 5/5：受嘲諷目標的一般攻擊傷害 -10%
     s.hp -= dmg;
+    if (mob._infernoTraits) infernoHit(mob, s, dmg, true);
     if (typeof _petAnimAct === 'function') _petAnimAct(s, 'hurt');
     logCombat(`<span class="${getMobColor(mob.lv)}">${mob.n}</span> 攻擊 <span class="text-cyan-300">${s.form}</span>，造成 ${dmg} 點傷害。`, 'enemy-attack', 'enemy');
     if (s.hp <= 0) _guardDown(s);
@@ -304,6 +306,7 @@ function enemyAttackGuard(mob, s) {
 // 怪物攻擊型魔法作用於護衛（比照 applyMobMagicToSummon：只吃傷害型·純 CC/DoT 對其無效）
 function applyMobMagicToGuard(mob, sk, s) {
     if (!mob || mob.curHp <= 0 || !sk || !sk.dmg || !s || s._downed || (s.hp || 0) <= 0) return;
+    if (typeof infernoNoteAttack === 'function') infernoNoteAttack(mob, false, sk, s);
     let d = guardDerive(s);
     let mr = d.mr || 0, dr = d.dr || 0;
     let shMul = (mob._sherine ? (mob._sherineMad ? 3 : 2) : 1) * (mob._grace ? 2 : 1);
@@ -313,6 +316,7 @@ function applyMobMagicToGuard(mob, sk, s) {
     dmg = Math.max(1, Math.floor(Math.max(1, dmg * shMul) * (typeof teamDmgReduceMult === 'function' ? teamDmgReduceMult(true) : 1)));
     dmg = Math.max(1, Math.floor(dmg * (typeof riftDamageMult === 'function' ? riftDamageMult() : 1)));
     s.hp -= dmg;
+    if (mob._infernoTraits) infernoHit(mob, s, dmg, false);
     if (typeof _petAnimAct === 'function') _petAnimAct(s, 'hurt');
     logCombat(`<span class="${getMobColor(mob.lv)}">${mob.n}</span> 施放${sk.skn || '魔法'}，對 <span class="text-cyan-300">${s.form}</span> 造成 ${dmg} 點魔法傷害。`, 'enemy');
     if (sk.vamp || sk.vampFull) { let heal = sk.vampFull ? dmg : roll(sk.vamp[0], sk.vamp[1]); mob.curHp = Math.min(mob.hp, mob.curHp + heal); }

@@ -754,6 +754,44 @@
     ].forEach(function (r) { (MOB_DROPS[r[0]] = MOB_DROPS[r[0]] || []).push([r[1], r[2]]); });
     // 🏺 v3.1.15：潛行者的祕密箱子 改由「密密」掉落（原艾爾摩法師取消，該怪僅保留凋零法師的護身符）；巨大鱷魚的狩獵牙 改由「巨大鱷魚」掉落（原格利芬取消，該怪僅保留獅鷲的鋒利鷹爪）。
 
+    // 秘笈 (障眼術)，掉落率以百分比計。
+    for (const [name, rate] of [['冰魔', 1], ['冰石高崙', 0.05], ['法利昂', 1]]) {
+        MOB_DROPS[name].push(['bk_dark_misdirection', rate]);
+    }
+
+    // 雙匕首系列的固定掉落表，單位為百分比，沿用隊伍與世界倍率。
+    function addDaggerDrops(itemId, percent, mobIds) {
+        for (const mobId of mobIds) {
+            const name = DB.mobs[mobId].n;
+            (MOB_DROPS[name] || (MOB_DROPS[name] = [])).push([itemId, percent]);
+        }
+    }
+    addDaggerDrops('wpn_steel_dagger', 0.3, ['skel_axe', 'cerberus', 'harpy', 'stone_golem', 'croc']);
+    addDaggerDrops('wpn_wanderer_dagger', 0.1, ['nm_027', 'arian', 'ant_assault', 'elf_waterfang', 'electon']);
+    addDaggerDrops('wpn_wanderer_dagger', 2, ['pirate_drake']);
+    addDaggerDrops('wpn_shadow_dagger', 0.05, ['de_necro_darklord', 'iv_baless', 'obli_darkelf']);
+    addDaggerDrops('wpn_shadow_dagger', 1, ['blackelder', 'obli_bigtaurus', 'pride_jenis']);
+    addDaggerDrops('wpn_jade_dagger', 0.5, ['lindvior', 'valakas']);
+    addDaggerDrops('wpn_jade_dagger', 0.005, ['iv_iron_golem']);
+
+    // 蜥蜴人防具每件獨立判定。掉落表提供圖鑑與世界頻道基本機率，實際擊殺再依個體等級計算。
+    const LIZARD_ARMOR_DROP_IDS = new Set([
+        'arm_lizard_helm', 'arm_lizard_sword_helm', 'arm_lizard_bow_helm', 'arm_lizard_mage_helm',
+        'arm_lizard_armor', 'arm_lizard_gloves', 'arm_lizard_boots'
+    ]);
+    const LIZARD_ARMOR_MAX_PCT = 0.1;
+    function lizardArmorDropPct(level) {
+        return Math.min(LIZARD_ARMOR_MAX_PCT, Math.max(1, level) * 0.004);
+    }
+    for (const mob of Object.values(DB.mobs)) {
+        if (mob.race !== '蜥蜴人') continue;
+        const drops = MOB_DROPS[mob.n] || (MOB_DROPS[mob.n] = []);
+        const rate = lizardArmorDropPct(mob.lv);
+        for (const id of LIZARD_ARMOR_DROP_IDS) {
+            if (!drops.some(entry => entry[0] === id)) drops.push([id, rate]);
+        }
+    }
+
     // 區域額外掉落（眠龍洞穴1~3樓=zone_15/16/17、妖精森林周邊=zone_01 所有怪物）
     // 粗糙的米索莉塊 / 元素石各 2%，學會「世界樹的呼喚」則各 3%；精靈玉維持 20% / 30%
     const AREA_BONUS_MAPS = ['zone_15', 'zone_16', 'zone_17', 'zone_01'];
@@ -788,6 +826,17 @@ function _invStackFind(e, includeJunk) {
     if (!e || e.gw || !Array.isArray(player.inv)) return null;
     return player.inv.find(i => !i.gw && (includeJunk || !i.junk) && sameItemSig(i, e));
 }
+// 同一堆疊只有一個自動販賣決策。任一來源要保留就保護整疊，玩家仍可重新標記。
+function mergeInventoryProtection(target, source) {
+    if (source.lock) target.lock = true;
+    if (source._userKeep) target._userKeep = true;
+    if (target.lock || target._userKeep) {
+        target.junk = false;
+        delete target.junkSince;
+        delete target._autoSellQty;
+        delete target._ruleJunk;
+    }
+}
 // 新取得的物品統一入口：來源不影響疊加；鎖定只會擴散，不會因合併遺失。
 function invAddOrStack(e) {
     if (!e) return null;
@@ -797,12 +846,12 @@ function invAddOrStack(e) {
         let count = _itemTransactionCount(e.cnt);
         if (ex) ex.cnt = _itemTransactionCount(_itemTransactionCount(ex.cnt) + count);
         else { e.cnt = count; player.inv.push(e); return e; }
-        if (e.lock) { ex.lock = true; ex.junk = false; }
+        mergeInventoryProtection(ex, e);
         return ex;
     }
     if (!ex) { player.inv.push(e); return e; }
     ex.cnt = (ex.cnt || 1) + (e.cnt || 1);
-    if (e.lock) { ex.lock = true; ex.junk = false; }
+    mergeInventoryProtection(ex, e);
     return ex;
 }
 // 回傳 true＝已併入既有堆疊；false＝呼叫端需自行 player.inv.push(e)。
@@ -811,7 +860,7 @@ function invMergeBack(e) {
     let ex = _invStackFind(e, false);
     if (!ex) return false;
     ex.cnt = (ex.cnt || 1) + (e.cnt || 1);
-    if (e.lock) { ex.lock = true; ex.junk = false; }
+    mergeInventoryProtection(ex, e);
     return true;
 }
 
@@ -850,10 +899,10 @@ function applySaveDefaults(p) {
 }
 
 // ============================================================================
-// 🔮 席琳的世界（席琳神殿「祈禱」開關，Lv40+；存於 player.sherineWorld / player.sherineMad，兩者互斥）
+// 🔮 席琳的世界（席琳神殿「祈禱」開關，Lv40+；存於 player.sherineWorld / player.sherineMad / player.sherineInferno，三者互斥，煉獄需 Lv65）
 //  - 視覺：body 加 sherine-world class（一般／瘋狂皆加）；瘋狂另加 sherine-mad
 //  - 怪物（攻城區與血盟敵人除外）　值＝[一般席琳 / 瘋狂席琳]：
-//      HP×[3/5]、AC×[1.5/1.75]、MR×[1.5/3]、命中×[1.5/2]、額外減傷 +floor(等級/3)、
+//      HP×[3/5]、AC 一般怪−10／頭目−20、MR 一般×1.5／瘋狂＋min(MR,200)、命中×[1.5/2]、額外減傷 +floor(等級/3)、
 //      經驗×[5/10]、金錢×[5/10]、一般攻擊傷害×[2/3]、技能最終傷害×[2/3]（含持續傷害）；
 //      生怪等待 ×0.8（v3.4.26 由「−1 秒」改乘算·與日光術 ×0.8 相乘疊加；下限 0.5 秒）
 //  - 掉落：物品掉落機率×[3/5]、詞綴(祝福)機率×[3/5]
@@ -863,8 +912,8 @@ function applySaveDefaults(p) {
 //  - 恩賜（applySherineGrace）：席琳世界每次刷新 1% 機率讓場上一隻怪（含頭目）獲恩賜；
 //      無冷卻、場上同時僅一隻；HP×10／經驗×10／金錢×10／掉落×10／持續傷害再×2
 // ============================================================================
-function sherineWorldActive() { return !!(player && (player.sherineWorld || player.sherineMad)); }   // 🔮 一般或瘋狂任一開啟皆視為「席琳的世界」（主題/排名/結晶/套裝效果/出怪強化共用此閘）
-function sherineMadActive() { return !!(player && player.sherineMad); }   // 🔮 僅「瘋狂的席琳世界」：供倍率分流
+function sherineWorldActive() { return !!(player && (player.sherineWorld || sherineMadActive())); }   // 🔮 一般或瘋狂任一開啟皆視為「席琳的世界」（主題/排名/結晶/套裝效果/出怪強化共用此閘）
+function sherineMadActive() { return !!(player && (player.sherineMad || (player.sherineInferno && infernoEnabled()))); }   // 煉獄直接沿用瘋狂席琳的倍率。
 function applySherineTheme() { document.body.classList.toggle('sherine-world', sherineWorldActive()); document.body.classList.toggle('sherine-mad', sherineMadActive()); }
 let _sherineLootCtx = null;   // 擊殺掉落上下文：killMob 期間設定 { mad }，try/finally 清除。一般怪祝福率 ×3/×5；頭目搭配 _lootMobInfo.boss 固定為席琳 20%／瘋狂席琳 30%。
 //   （🗑️ v3.5.95 刪除此處三行舊註解：它們還在描述已於 v3.5.94 移除的 boss / grace 兩欄，與上一行的「單鍵」敘述互斥，
@@ -1969,9 +2018,15 @@ function logWorld(msg, cls) {
 // 不需要刷畫面的場合（如 buildAlly 換身重算）請呼叫 recomputeStats()。
 // ===== 🔧 負重系統：計入負重的裝備欄位 + 物品重量表（依名稱）=====
 const WEIGHT_COUNT_SLOTS = ['wpn','offwpn','shield','helm','armor','shin','tshirt','cloak','gloves','boots','amulet','ear1','ear2','ring1','ring2','ring3','ring4','belt','eye','pet','doll'];   // 🦵 shin=脛甲（盔甲下方·額外防具）   // ⚔️ offwpn=迅猛雙斧副手武器，計入負重；ear1/ear2=耳環；eye=眼睛；doll=魔法娃娃
-const ITEM_WEIGHTS = {"混沌之刺":10,"混沌頭盔":5,"混沌斗篷":5,"混沌法袍":15,"混沌手套":5,"死亡斗篷":10,"死亡盔甲":100,"死亡手套":5,"死亡之盾":20,"惡魔王矛":20,"惡魔王雙刀":20,"惡魔王雙手劍":40,"惡魔王魔杖":20,"惡魔王弓":10,"亞連":10,"武士刀":40,"長劍":40,"斧":60,"雙手劍":150,"屠龍劍":180,"騎士范德之劍":100,"釘錘":30,"弓":30,"矛":80,"戰斧":120,"巴迪須":120,"柴刀":120,"精靈弓":30,"歐西斯弓":30,"闊劍":70,"木棒":30,"精靈匕首":10,"歐西斯匕首":10,"匕首":10,"貝卡合金":100,"法丘":60,"弗萊爾":15,"闊矛":75,"吉薩":80,"戟":150,"槍":180,"露西錘":150,"戰錘":50,"流星錘":120,"帕提森":80,"彎刀":40,"侏儒鐵斧":280,"精靈之矛":30,"歐西斯之矛":30,"小侏儒短劍":40,"精靈短劍":20,"歐西斯短劍":30,"短劍":30,"三叉戟":25,"瑟魯基之劍":120,"尤米弓":40,"短弓":20,"十字弓":50,"獵人之弓":30,"熾炎天使弓":25,"紅騎士之劍":40,"侵略者之劍":40,"骰子匕首":10,"大馬士革刀":45,"短劍的劍身":20,"長劍的劍身":30,"奧里哈魯根的劍身":35,"細劍":60,"鎖子甲破壞者":40,"銀長劍":50,"銀劍":40,"橡木魔法杖":15,"美基魔法杖":20,"巫術魔法杖":15,"力量魔法杖":15,"瑪那魔杖":15,"水晶魔杖":15,"失去魔力的巴列斯魔杖":15,"巴列斯魔杖":15,"潘的角":9,"覆上米索莉的角":24,"覆上奧里哈魯根的角":55,"巨斧":250,"狂戰士斧":200,"銀斧":270,"青銅鋼爪":20,"鋼鐵鋼爪":30,"暗影鋼爪":30,"銀光鋼爪":20,"黑暗鋼爪":20,"幽暗鋼爪":30,"大馬士革鋼爪":40,"青銅雙刀":20,"鋼鐵雙刀":30,"銀光雙刀":20,"幽暗雙刀":30,"黑暗雙刀":20,"暗影雙刀":30,"大馬士革雙刀":40,"黑暗十字弓":30,"幽暗十字弓":40,"魔力短劍":30,"拉斯塔巴德十字弓":70,"拉斯塔巴德弓":50,"小武士刀":30,"拉斯塔巴德長劍":30,"拉斯塔巴德短劍":20,"拉斯塔巴德魔杖":15,"拉斯塔巴德雙刀":40,"拉斯塔巴德重十字弓":100,"拉斯塔巴德矛":80,"拉斯塔巴德圓盾":50,"武官雙手劍":150,"武官手套":45,"武官長靴":54,"黑暗腰帶":40,"精靈皮盔":3,"歐西斯頭盔":30,"侏儒鐵盔":40,"頭盔":30,"騎士面甲":40,"抗魔法頭盔":35,"艾爾穆的祝福":13,"治癒魔法頭盔":50,"敏捷魔法頭盔":50,"力量魔法頭盔":50,"皮帽子":10,"銀釘皮帽":20,"皮頭盔":30,"骷髏頭盔":30,"鋼鐵頭盔":50,"法師之帽":20,"死亡騎士頭盔":50,"木乃伊王的王冠":20,"精靈敏捷頭盔":13,"精靈體質頭盔":13,"紅騎士頭巾":20,"巴土瑟之帽":20,"卡士柏之帽":20,"馬庫爾之帽":20,"西瑪之帽":20,"克特頭盔":50,"金屬盔甲":450,"水晶盔甲":350,"青銅盔甲":450,"藤甲":400,"皮甲":350,"鏈甲":300,"歐西斯鏈甲":300,"鱗甲":250,"銀釘皮甲":150,"環甲":250,"歐西斯環甲":250,"小藤甲":70,"皮夾克":30,"抗魔法鏈甲":300,"綿質長袍":10,"木甲":80,"精靈護胸金屬板":100,"精靈金屬盔甲":250,"精靈鏈甲":150,"木製的夾克":40,"皮背心":30,"皮盔甲":50,"銀釘皮背心":130,"硬皮背心":150,"骷髏盔甲":150,"鋼鐵金屬盔甲":470,"法師長袍":60,"水龍鱗盔甲":300,"地龍鱗盔甲":300,"火龍鱗盔甲":300,"風龍鱗盔甲":300,"死亡騎士盔甲":250,"黑長者長袍":30,"克特盔甲":250,"T恤":5,"精靈T恤":5,"精靈斗篷":10,"歐西斯斗篷":10,"侏儒斗篷":10,"保護者斗篷":10,"隱身斗篷":10,"抗魔法斗篷":10,"瑪那斗篷":10,"短統靴":10,"長靴":15,"巴列斯長靴":10,"皮涼鞋":8,"銀釘皮涼鞋":10,"皮長靴":10,"鋼鐵長靴":50,"深水長靴":15,"死亡騎士長靴":15,"黑長者涼鞋":10,"克特長靴":15,"手套":10,"水晶手套":20,"腕甲":10,"力量手套":18,"鋼鐵手套":40,"死亡騎士手套":15,"影子手套":10,"影子面具":10,"影子長靴":10,"拉斯塔巴德皮盔甲":70,"拉斯塔巴德長靴":10,"黑暗斗篷":20,"拉斯塔巴德長袍":30,"克特手套":15,"保護者手套":10,"小盾牌":30,"精靈盾牌":50,"阿克海盾牌":50,"大盾牌":100,"侏儒圓盾":100,"反射之盾":50,"伊娃之盾":50,"塔盾":120,"木盾":25,"銀騎士之盾":100,"皮盾牌":25,"銀釘皮盾":35,"骷髏盾牌":30,"紅騎士盾牌":50,"鋼鐵盾牌":140,"魔法能量之書":20,"傳送控制戒指":3,"變形控制戒指":3,"召喚控制戒指":3,"地靈戒指":3,"水靈戒指":3,"風靈戒指":3,"火靈戒指":3,"抗魔戒指":3,"滅魔戒指":3,"多羅戒指":3,"守護戒指":3,"長者戒指":3,"力量項鍊":5,"敏捷項鍊":5,"體質項鍊":5,"智力項鍊":5,"精神項鍊":5,"妖魔戰士項鍊":5,"守護項鍊":3,"長老項鍊":3,"抗魔項鍊":3,"老舊的身體腰帶":50,"老舊的精神腰帶":50,"老舊的靈魂腰帶":50,"身體腰帶":50,"精神腰帶":50,"靈魂腰帶":50,"多羅皮帶":50,"歐吉皮帶":50,"勇敢皮帶":50,"光明身體腰帶":50,"光明精神腰帶":50,"光明靈魂腰帶":50,"守護皮帶":50,"抗魔皮帶":50,"魔獸軍王之爪":100,"巴蘭卡鋼爪":40,"武官頭盔":45,"巴蘭卡頭盔":50,"武官護鎧":180,"巴蘭卡盔甲":450,"巴蘭卡手套":5,"魔獸軍王長靴":30,"巴蘭卡長靴":10,"冥法軍王斗篷":10,"法令軍王長袍":20,"暗殺軍王手套":25,"血色巨劍":160,"黑暗之劍":100,"紅水晶魔杖":60,"神官頭飾":18,"神官法袍":45,"黑暗披肩":20,"神官長靴":18,"神官斗篷":9,"神官手套":18,"死亡騎士的烈炎之劍":40,"克特之劍":40,"巨蟻女皇的金翅膀":1,"巨蟻女皇的銀翅膀":1,"暗殺軍王之痕":20,"神官魔杖":70,"蕾雅魔杖":15,"神官魔法書":27,"冥法軍王之戒":5,"蕾雅長袍":30,"蕾雅項鍊":5,"法令軍王之鍊":5,"蕾雅戒指":1,"冰之女王魔杖":20,"惡魔鐮刀":10,"魅力項鍊":5,"艾莉絲項鍊":5,"梅杜莎盾牌":80,"水晶短劍":45,"潔尼斯戒指":1,"地屬性斗篷":20,"水屬性斗篷":20,"火屬性斗篷":20,"風屬性斗篷":20,"黑暗長靴":15,"黑暗頭飾":5,"幻象眼魔的心眼":50,"馬昆斯斗篷":15,"銀光斗篷":30,"巫妖斗篷":30,"惡魔盔甲":250,"惡魔頭盔":50,"惡魔手套":15,"惡魔長靴":15,"暗黑雙刀":40,"暗黑鋼爪":40,"暗黑十字弓":50,"死神之手":30,"地靈手套":18,"風靈手套":18,"水靈手套":18,"火靈手套":18,"曼波帽子":10,"曼波外套":10,"金屬蜈蚣皮盔甲":250,"黑暗棲林者盔甲":30,"黑暗棲林者長靴":10,"黑虎皮斗篷":5,"狼皮斗篷":5,"熊戒指":3,"深淵戒指":3,"米索莉短劍":50,"奧里哈魯根短劍":50,"深紅長矛":100,"惡魔斧頭":180,"復仇之劍":40,"恨之鋼爪":30,"惡魔之劍":40,"惡魔雙刀":40,"惡魔鋼爪":30,"惡魔十字弓":30,"失去魔力的巴風特魔杖":15,"巴風特魔杖":15,"巴風特盔甲":30,"炎魔的血光斗篷":10,"墮落斗篷":10,"墮落長袍":25,"墮落手套":18,"墮落長靴":10,"黑燄之劍":50,"赤焰之弓":30,"赤焰之劍":40,"瑪那水晶球":50,"死亡之指":20,"寵物皮盔甲":60,"寵物骷髏盔甲":80,"寵物鋼鐵盔甲":150,"寵物十字盔甲":180,"寵物鏈甲":200,"寵物米索莉盔甲":120,"獵犬之牙":60,"鋼鐵之牙":50,"破滅之牙":150,"勝利之牙":100,"守護者臂甲":30,"法師臂甲":30,"體力臂甲":30,"巨劍":150,"牛人斧頭":250,"沙哈之弓":30,"風之頭盔":50,"黑暗妖精頭箍":30,"黑暗妖精鱗甲":60,"黑暗妖精涼鞋":30,"哈維戒指":3,"古代神射臂甲":30,"古代鬥士臂甲":30,"古老的劍":30,"古老的巨劍":70,"古老的弩槍":30,"古老的金屬盔甲":280,"古老的鱗甲":200,"古老的皮盔甲":180,"古老的長袍":30,"古代神之槍":40,"古代神之斧":40,"古代黑暗妖精之劍":20,"古代妖精弩槍":30,"隱藏的魔族之劍":35,"隱藏的魔族弓箭":35,"隱藏的魔族魔杖":35,"隱藏的魔族鋼爪":35,"隱藏的魔族鎖鏈劍":35,"隱藏的魔族奇古獸":35,"泰坦皮帶":50,"古代巨人戒指":50,"黑曜石奇古獸":10,"冥想奇古獸":35,"共鳴奇古獸":35,"寒冰奇古獸":35,"藍寶石奇古獸":10,"幻術士魔杖":15,"幻術士法書":30,"幻術士斗篷":10,"龍騎士雙手劍":80,"消滅者鎖鏈劍":50,"破滅者鎖鏈劍":50,"嗜血者鎖鏈劍":50,"共鳴鎖鏈劍":80,"寒冰鎖鏈劍":80,"龍鱗臂甲":30,"龍騎士斗篷":18,"底比斯歐西里斯弓":5,"底比斯歐西里斯雙刀":30,"底比斯歐西里斯雙手劍":100,"底比斯歐西里斯魔杖":100,"底比斯歐西里斯腰帶":50,"底比斯賀洛斯戒指":5,"底比斯阿努比斯戒指":5,"試煉斧頭":100,"大匠的斧頭":50,"戰士團頭盔":30,"戰士團斗篷":15,"神聖執行團的頭盔":30,"神聖執行團的斗篷":15,"魔物的斧頭":100,"鐵斧頭":100,"巨人的斧頭":100,"歐林的項鍊":1,"西瑪戒指":1,"黃金權杖":50,"紅色斗篷":10,"君主的威嚴":10,"守護者的戒指":3,"冰之女王魅力頭飾":10,"冰之女王魅力禮服":30,"冰之女王魅力涼鞋":30,"寒冰頭盔":45,"寒冰盔甲":100,"寒冰長靴":45,"破壞雙刀":40,"破壞鋼爪":35,"血紅慾望短劍":20,"榮耀之劍":50,"短刀":50,"海賊彎刀":60,"深淵雙刀":20,"漆黑水晶球":15,"寂靜十字弓":50,"信念之盾":50,"藍海賊長靴":15,"藍海賊頭巾":15,"藍海賊皮盔甲":150,"藍海賊手套":15,"藍海賊斗篷":10,"詛咒的紅色耳環":1,"詛咒的藍色耳環":1,"詛咒的綠色耳環":1,"淨化之耳環":15,"冰之女王的耳環 Lv0":5,"冰之女王的耳環 Lv1":5,"冰之女王的耳環 Lv2":5,"冰之女王的耳環 Lv3":5,"冰之女王的耳環 Lv4":5,"冰之女王的耳環 Lv5":5,"冰之女王的耳環 Lv6":5,"冰之女王的耳環 Lv7":5,"冰之女王的耳環 Lv8 力量":5,"冰之女王的耳環 Lv8 敏捷":5,"冰之女王的耳環 Lv8 智力":5,"冰之女王的耳環 Lv8 體質":5,"冰之女王的耳環 Lv8 精神":5,"冰之女王的耳環 Lv8 魅力":5,"受詛咒的鑽石戒指":1,"受詛咒的紅寶石戒指":1,"受詛咒的藍寶石戒指":1,"受詛咒的綠寶石戒指":1,"智慧耳環":3,"真實耳環":3,"支配耳環":3,"憤怒耳環":3,"勇猛耳環":3,"不死耳環":3,"熱情耳環":3,"名譽耳環":3,"寬容耳環":3,"舞動耳環":15,"雙子耳環":15,"慶典耳環":15,"絕頂耳環":15,"暴走耳環":15,"幻魔耳環":15,"族群耳環":15,"奴隸耳環":15,"尖刺雙刀":30,"武官之刃":120,"武官斗篷":9,"黑暗手套":10,"真．冥皇執行劍":100,"風刃短劍":60,"紅影雙刀":50,"獸王鋼爪":70,"聖晶魔杖":60,"魔力戒指":3,"力量戒指":3,"敏捷戒指":3,"知識戒指":3,"火精靈的皮帶":50,"水精靈的皮帶":50,"地精靈的皮帶":50,"風精靈的皮帶":50,"神意長靴":15,"勇氣長靴":15,"賽菲亞長靴":15,"瑪那長靴":15,"石製手套":50,"酷寒之矛":80,"雷雨之劍":40,"藍色鋼鐵瑪那魔杖":30,"紅色鋼鐵瑪那魔杖":30,"倫得雙刀":30};
+const ITEM_WEIGHTS = {"混沌之刺":10,"混沌頭盔":5,"混沌斗篷":5,"混沌法袍":15,"混沌手套":5,"死亡斗篷":10,"死亡盔甲":100,"死亡手套":5,"死亡之盾":20,"惡魔王矛":20,"惡魔王雙刀":20,"惡魔王雙手劍":40,"惡魔王魔杖":20,"惡魔王弓":10,"亞連":10,"武士刀":40,"長劍":40,"斧":60,"雙手劍":150,"屠龍劍":180,"騎士范德之劍":100,"釘錘":30,"弓":30,"矛":80,"戰斧":120,"巴迪須":120,"柴刀":120,"精靈弓":30,"歐西斯弓":30,"闊劍":70,"木棒":30,"精靈匕首":10,"歐西斯匕首":10,"匕首":10,"貝卡合金":100,"法丘":60,"弗萊爾":15,"闊矛":75,"吉薩":80,"戟":150,"槍":180,"露西錘":150,"戰錘":50,"流星錘":120,"帕提森":80,"彎刀":40,"侏儒鐵斧":280,"精靈之矛":30,"歐西斯之矛":30,"小侏儒短劍":40,"精靈短劍":20,"歐西斯短劍":30,"短劍":30,"三叉戟":25,"瑟魯基之劍":120,"尤米弓":40,"短弓":20,"十字弓":50,"獵人之弓":30,"熾炎天使弓":25,"紅騎士之劍":40,"侵略者之劍":40,"骰子匕首":10,"大馬士革刀":45,"短劍的劍身":20,"長劍的劍身":30,"奧里哈魯根的劍身":35,"細劍":60,"鎖子甲破壞者":40,"銀長劍":50,"銀劍":40,"橡木魔法杖":15,"美基魔法杖":20,"巫術魔法杖":15,"力量魔法杖":15,"瑪那魔杖":15,"水晶魔杖":15,"失去魔力的巴列斯魔杖":15,"巴列斯魔杖":15,"潘的角":9,"覆上米索莉的角":24,"覆上奧里哈魯根的角":55,"巨斧":250,"狂戰士斧":200,"銀斧":270,"青銅鋼爪":20,"鋼鐵鋼爪":30,"暗影鋼爪":30,"銀光鋼爪":20,"黑暗鋼爪":20,"幽暗鋼爪":30,"大馬士革鋼爪":40,"青銅雙刀":20,"鋼鐵雙刀":30,"銀光雙刀":20,"幽暗雙刀":30,"黑暗雙刀":20,"暗影雙刀":30,"大馬士革雙刀":40,"黑暗十字弓":30,"幽暗十字弓":40,"魔力短劍":30,"拉斯塔巴德十字弓":70,"拉斯塔巴德弓":50,"小武士刀":30,"拉斯塔巴德長劍":30,"拉斯塔巴德短劍":20,"拉斯塔巴德魔杖":15,"拉斯塔巴德雙刀":40,"拉斯塔巴德重十字弓":100,"拉斯塔巴德矛":80,"拉斯塔巴德圓盾":50,"武官雙手劍":150,"武官手套":45,"武官長靴":54,"黑暗腰帶":40,"精靈皮盔":3,"歐西斯頭盔":30,"侏儒鐵盔":40,"頭盔":30,"騎士面甲":40,"抗魔法頭盔":35,"艾爾穆的祝福":13,"治癒魔法頭盔":50,"敏捷魔法頭盔":50,"力量魔法頭盔":50,"皮帽子":10,"銀釘皮帽":20,"皮頭盔":30,"骷髏頭盔":30,"鋼鐵頭盔":50,"法師之帽":20,"死亡騎士頭盔":50,"木乃伊王的王冠":20,"精靈敏捷頭盔":13,"精靈體質頭盔":13,"紅騎士頭巾":20,"巴土瑟之帽":20,"卡士柏之帽":20,"馬庫爾之帽":20,"西瑪之帽":20,"克特頭盔":50,"金屬盔甲":450,"水晶盔甲":350,"青銅盔甲":450,"藤甲":400,"皮甲":350,"鏈甲":300,"歐西斯鏈甲":300,"鱗甲":250,"銀釘皮甲":150,"環甲":250,"歐西斯環甲":250,"小藤甲":70,"皮夾克":30,"抗魔法鏈甲":300,"綿質長袍":10,"木甲":80,"精靈護胸金屬板":100,"精靈金屬盔甲":250,"精靈鏈甲":150,"木製的夾克":40,"皮背心":30,"皮盔甲":50,"銀釘皮背心":130,"硬皮背心":150,"骷髏盔甲":150,"鋼鐵金屬盔甲":470,"法師長袍":60,"水龍鱗盔甲":300,"地龍鱗盔甲":300,"火龍鱗盔甲":300,"風龍鱗盔甲":300,"死亡騎士盔甲":250,"黑長者長袍":30,"克特盔甲":250,"T恤":5,"精靈T恤":5,"精靈斗篷":10,"歐西斯斗篷":10,"侏儒斗篷":10,"保護者斗篷":10,"隱身斗篷":10,"抗魔法斗篷":10,"瑪那斗篷":10,"短統靴":10,"長靴":15,"巴列斯長靴":10,"皮涼鞋":8,"銀釘皮涼鞋":10,"皮長靴":10,"鋼鐵長靴":50,"深水長靴":15,"死亡騎士長靴":15,"黑長者涼鞋":10,"克特長靴":15,"手套":10,"水晶手套":20,"腕甲":10,"力量手套":18,"鋼鐵手套":40,"死亡騎士手套":15,"影子手套":10,"影子面具":10,"影子長靴":10,"拉斯塔巴德皮盔甲":70,"拉斯塔巴德長靴":10,"黑暗斗篷":20,"拉斯塔巴德長袍":30,"克特手套":15,"保護者手套":10,"小盾牌":30,"精靈盾牌":50,"阿克海盾牌":50,"大盾牌":100,"侏儒圓盾":100,"反射之盾":50,"伊娃之盾":50,"塔盾":120,"木盾":25,"銀騎士之盾":100,"皮盾牌":25,"銀釘皮盾":35,"骷髏盾牌":30,"紅騎士盾牌":50,"鋼鐵盾牌":140,"魔法能量之書":20,"傳送控制戒指":3,"變形控制戒指":3,"召喚控制戒指":3,"地靈戒指":3,"水靈戒指":3,"風靈戒指":3,"火靈戒指":3,"抗魔戒指":3,"滅魔戒指":3,"多羅戒指":3,"守護戒指":3,"長者戒指":3,"力量項鍊":5,"敏捷項鍊":5,"體質項鍊":5,"智力項鍊":5,"精神項鍊":5,"妖魔戰士項鍊":5,"守護項鍊":3,"長老項鍊":3,"抗魔項鍊":3,"老舊的身體腰帶":50,"老舊的精神腰帶":50,"老舊的靈魂腰帶":50,"身體腰帶":50,"精神腰帶":50,"靈魂腰帶":50,"多羅皮帶":50,"歐吉皮帶":50,"勇敢皮帶":50,"光明身體腰帶":50,"光明精神腰帶":50,"光明靈魂腰帶":50,"守護皮帶":50,"抗魔皮帶":50,"魔獸軍王之爪":100,"巴蘭卡鋼爪":40,"武官頭盔":45,"巴蘭卡頭盔":50,"武官護鎧":180,"巴蘭卡盔甲":450,"巴蘭卡手套":5,"魔獸軍王長靴":30,"巴蘭卡長靴":10,"冥法軍王斗篷":10,"法令軍王長袍":20,"暗殺軍王手套":25,"血色巨劍":160,"黑暗之劍":100,"紅水晶魔杖":60,"神官頭飾":18,"神官法袍":45,"黑暗披肩":20,"神官長靴":18,"神官斗篷":9,"神官手套":18,"死亡騎士的烈炎之劍":40,"克特之劍":40,"巨蟻女皇的金翅膀":1,"巨蟻女皇的銀翅膀":1,"暗殺軍王之痕":20,"神官魔杖":70,"蕾雅魔杖":15,"神官魔法書":27,"冥法軍王之戒":5,"蕾雅長袍":30,"蕾雅項鍊":5,"法令軍王之鍊":5,"蕾雅戒指":1,"冰之女王魔杖":20,"惡魔魔杖":10,"魅力項鍊":5,"艾莉絲項鍊":5,"梅杜莎盾牌":80,"水晶短劍":45,"潔尼斯戒指":1,"地屬性斗篷":20,"水屬性斗篷":20,"火屬性斗篷":20,"風屬性斗篷":20,"黑暗長靴":15,"黑暗頭飾":5,"幻象眼魔的心眼":50,"馬昆斯斗篷":15,"銀光斗篷":30,"巫妖斗篷":30,"惡魔盔甲":250,"惡魔頭盔":50,"惡魔手套":15,"惡魔長靴":15,"暗黑雙刀":40,"暗黑鋼爪":40,"暗黑十字弓":50,"死神之手":30,"地靈手套":18,"風靈手套":18,"水靈手套":18,"火靈手套":18,"曼波帽子":10,"曼波外套":10,"金屬蜈蚣皮盔甲":250,"黑暗棲林者盔甲":30,"黑暗棲林者長靴":10,"黑虎皮斗篷":5,"狼皮斗篷":5,"熊戒指":3,"深淵戒指":3,"米索莉短劍":50,"奧里哈魯根短劍":50,"深紅長矛":100,"惡魔斧頭":180,"復仇之劍":40,"恨之鋼爪":30,"惡魔之劍":40,"惡魔雙刀":40,"惡魔鋼爪":30,"惡魔十字弓":30,"失去魔力的巴風特魔杖":15,"巴風特魔杖":15,"巴風特盔甲":30,"炎魔的血光斗篷":10,"墮落斗篷":10,"墮落長袍":25,"墮落手套":18,"墮落長靴":10,"黑燄之劍":50,"赤焰之弓":30,"赤焰之劍":40,"瑪那水晶球":50,"死亡之指":20,"寵物皮盔甲":60,"寵物骷髏盔甲":80,"寵物鋼鐵盔甲":150,"寵物十字盔甲":180,"寵物鏈甲":200,"寵物米索莉盔甲":120,"獵犬之牙":60,"鋼鐵之牙":50,"破滅之牙":150,"勝利之牙":100,"守護者臂甲":30,"法師臂甲":30,"體力臂甲":30,"巨劍":150,"牛人斧頭":250,"沙哈之弓":30,"風之頭盔":50,"黑暗妖精頭箍":30,"黑暗妖精鱗甲":60,"黑暗妖精涼鞋":30,"哈維戒指":3,"古代神射臂甲":30,"古代鬥士臂甲":30,"古老的劍":30,"古老的巨劍":70,"古老的弩槍":30,"古老的金屬盔甲":280,"古老的鱗甲":200,"古老的皮盔甲":180,"古老的長袍":30,"古代神之槍":40,"古代神之斧":40,"古代黑暗妖精之劍":20,"古代妖精弩槍":30,"隱藏的魔族之劍":35,"隱藏的魔族弓箭":35,"隱藏的魔族魔杖":35,"隱藏的魔族鋼爪":35,"隱藏的魔族鎖鏈劍":35,"隱藏的魔族奇古獸":35,"泰坦皮帶":50,"古代巨人戒指":50,"黑曜石奇古獸":10,"冥想奇古獸":35,"共鳴奇古獸":35,"寒冰奇古獸":35,"藍寶石奇古獸":10,"幻術士魔杖":15,"幻術士法書":30,"幻術士斗篷":10,"龍騎士雙手劍":80,"消滅者鎖鏈劍":50,"破滅者鎖鏈劍":50,"嗜血者鎖鏈劍":50,"共鳴鎖鏈劍":80,"寒冰鎖鏈劍":80,"龍鱗臂甲":30,"龍騎士斗篷":18,"底比斯歐西里斯弓":5,"底比斯歐西里斯雙刀":30,"底比斯歐西里斯雙手劍":100,"底比斯歐西里斯魔杖":100,"底比斯歐西里斯腰帶":50,"底比斯賀洛斯戒指":5,"底比斯阿努比斯戒指":5,"試煉斧頭":100,"大匠的斧頭":50,"戰士團頭盔":30,"戰士團斗篷":15,"神聖執行團的頭盔":30,"神聖執行團的斗篷":15,"魔物的斧頭":100,"鐵斧頭":100,"巨人的斧頭":100,"歐林的項鍊":1,"西瑪戒指":1,"黃金權杖":50,"紅色斗篷":10,"君主的威嚴":10,"守護者的戒指":3,"冰之女王魅力頭飾":10,"冰之女王魅力禮服":30,"冰之女王魅力涼鞋":30,"寒冰頭盔":45,"寒冰盔甲":100,"寒冰長靴":45,"破壞雙刀":40,"破壞鋼爪":35,"血紅慾望短劍":20,"榮耀之劍":50,"短刀":50,"海賊彎刀":60,"深淵雙刀":20,"漆黑水晶球":15,"寂靜十字弓":50,"信念之盾":50,"藍海賊長靴":15,"藍海賊頭巾":15,"藍海賊皮盔甲":150,"藍海賊手套":15,"藍海賊斗篷":10,"詛咒的紅色耳環":1,"詛咒的藍色耳環":1,"詛咒的綠色耳環":1,"淨化之耳環":15,"冰之女王的耳環 Lv0":5,"冰之女王的耳環 Lv1":5,"冰之女王的耳環 Lv2":5,"冰之女王的耳環 Lv3":5,"冰之女王的耳環 Lv4":5,"冰之女王的耳環 Lv5":5,"冰之女王的耳環 Lv6":5,"冰之女王的耳環 Lv7":5,"冰之女王的耳環 Lv8 力量":5,"冰之女王的耳環 Lv8 敏捷":5,"冰之女王的耳環 Lv8 智力":5,"冰之女王的耳環 Lv8 體質":5,"冰之女王的耳環 Lv8 精神":5,"冰之女王的耳環 Lv8 魅力":5,"受詛咒的鑽石戒指":1,"受詛咒的紅寶石戒指":1,"受詛咒的藍寶石戒指":1,"受詛咒的綠寶石戒指":1,"智慧耳環":3,"真實耳環":3,"支配耳環":3,"憤怒耳環":3,"勇猛耳環":3,"不死耳環":3,"熱情耳環":3,"名譽耳環":3,"寬容耳環":3,"舞動耳環":15,"雙子耳環":15,"慶典耳環":15,"絕頂耳環":15,"暴走耳環":15,"幻魔耳環":15,"族群耳環":15,"奴隸耳環":15,"尖刺雙刀":30,"武官之刃":120,"武官斗篷":9,"黑暗手套":10,"真．冥皇執行劍":100,"風刃短劍":60,"紅影雙刀":50,"獸王鋼爪":70,"聖晶魔杖":60,"魔力戒指":3,"力量戒指":3,"敏捷戒指":3,"知識戒指":3,"火精靈的皮帶":50,"水精靈的皮帶":50,"地精靈的皮帶":50,"風精靈的皮帶":50,"神意長靴":15,"勇氣長靴":15,"賽菲亞長靴":15,"瑪那長靴":15,"石製手套":50,"酷寒之矛":80,"雷雨之劍":40,"藍色鋼鐵瑪那魔杖":30,"紅色鋼鐵瑪那魔杖":30,"倫得雙刀":30};
+Object.assign(ITEM_WEIGHTS, {
+    '蜥蜴人頭盔': 30, '蜥蜴人劍士頭盔': 30, '蜥蜴人弓箭手頭盔': 30, '蜥蜴人魔法師頭盔': 30,
+    '蜥蜴人盔甲': 150, '蜥蜴人手套': 20, '蜥蜴人長靴': 30,
+    '深藍海賊頭巾': 20, '深藍海賊皮盔甲': 160, '深藍海賊手套': 20, '深藍海賊長靴': 20
+});
 // 🪆 魔法娃娃重量（spec 各 重量1）：以 Object.assign 補進，免動上方巨型字面
 // ⚡ 元素施放傳說武器重量
+Object.assign(ITEM_WEIGHTS, { '鋼鐵短劍': 45, '放浪者短劍': 45, '影子短劍': 45, '翡翠短劍': 45 });
 Object.assign(ITEM_WEIGHTS, {"雷神之鎚":40,"帕格里奧之怒":40,"馬普勒的懲罰":50,"歐西斯衝撞錘":50,"伊娃的責罵":40});
 // 🌑 v3.3.33 黑暗妖精聖地（依《黑暗妖精聖地.md》重量欄）
 Object.assign(ITEM_WEIGHTS, {"吉爾塔斯之劍":100,"吉爾塔斯魔杖":100,"腐壞的長弓":100,"反叛者的盾牌":110,"武官之盾":45,"苦痛項鍊":10,"厄運項鍊":10,"受詛咒的黑色耳環":10,"賢者之戒":5,"真．冥皇披風":10,"真．冥皇護手":30,"真．冥皇鎧甲":100,"真．冥皇鋼靴":100,"真．冥皇面甲":100,"死亡騎士之書":5,"吉爾塔斯的封印":2,"修行者經典":5,"召喚球之核":10,"召喚球碎片":3,"完整的召喚球":15,"真．冥皇製作防具秘笈":5,"黑暗妖精的靈魂水晶":2,"受詛咒的真．冥皇執行劍":100});   // 🌑 v3.4.0 +受詛咒的真．冥皇執行劍
@@ -2238,7 +2293,7 @@ function atkSpdFamily(id) {
     else if (d.isBow) fam = /十字弓|弩/.test(n) ? '十字弓' : '弓';
     else if (d.qigu) fam = '奇古獸';
     else if (d.chainsword) fam = '鎖鏈劍';
-    else if ((typeof isWandWeapon === 'function' && isWandWeapon(d)) || /水晶球/.test(n)) fam = '魔杖';   // 含 d.isWand（惡魔鐮刀）·排除權杖；漆黑水晶球＝法師/幻術士持握→魔杖
+    else if ((typeof isWandWeapon === 'function' && isWandWeapon(d)) || /水晶球/.test(n)) fam = '魔杖';   // 含 d.isWand（惡魔魔杖）·排除權杖；漆黑水晶球＝法師/幻術士持握→魔杖
     else if (/矛|槍|戟/.test(n)) fam = d.w2h ? '雙手矛' : '單手矛';
     else if (/斧|鎚|錘|槌|棒|棍|鐮/.test(n)) fam = d.w2h ? '雙手鈍器' : '單手鈍器';
     else if (/匕首|小刀|之刺/.test(n)) fam = '匕首';
@@ -2308,6 +2363,8 @@ function tradNoScrolls(){ return false; }
 // ===== 🏺 v3.8.38 遺物補全：普通裝備的固定強力變體（初始化一次，不在擊殺時生成） =====
 // 對應表是固定存檔 ID 的來源；往後新增其他遺物也不能移除已發布的物品定義。
 // 同名怪物共用 MOB_DROPS；只列可實際結算掉落的最終形態，不為 NPC、建築或寶箱產物。
+const RELIC_PHYS_DR_CAP = 60; // 主角及傭兵共用的單次普攻減傷上限
+// 依序為怪物 ID、原型裝備 ID、特效、飾品定位。物品與掉落沿用原 ID。
 const RELIC_EQUIPMENT_VARIANTS = [
     ["skel_spear","wpn_4","slow"], // 骷髏槍兵 → 矛
     ["ant_giant_white","arm_108","mend"], // 巨大白螞蟻 → 塔盾
@@ -2317,98 +2374,107 @@ const RELIC_EQUIPMENT_VARIANTS = [
     ["sanct_cursed_knight","wpn_sword_rasta","silence"], // 受詛咒的黑暗妖精騎士 → 拉斯塔巴德長劍
     ["sanct_scavenger","wpn_claw_steel","poison"], // 食腐獸 → 鋼鐵鋼爪
     ["sanct_tethys","arm_stone_glove","bastion"], // 特提斯 → 石製手套
-    ["iv_armor","amr_plate","spines"], // 象牙塔活鎧甲 → 金屬盔甲
-    ["demon_assassin","wpn_dagger_rasta","poison"], // 魔族暗殺團 → 拉斯塔巴德短劍
+    ["iv_armor","amr_plate","ironWard"], // 象牙塔活鎧甲 → 金屬盔甲
+    ["demon_assassin","wpn_dagger_rasta","openingVenom"], // 魔族暗殺團 → 拉斯塔巴德短劍
     ["ant_kama_nan","glv_fire_spirit","emberguard"], // 喀瑪南 → 火靈手套
     ["flame_baless","wpn_powerless_baless","flame"], // 炎魔的巴列斯 → 失去魔力的巴列斯魔杖
     ["ant_kama_flame","glv_water_spirit","coldguard"], // 喀瑪焰 → 水靈手套
-    ["thebes_anus","blt_thebes_osiris","rebirth"], // 底比斯 阿努斯 → 底比斯歐西里斯腰帶
+    ["thebes_anus","blt_thebes_osiris","rebirth","續航"], // 底比斯 阿努斯 → 底比斯歐西里斯腰帶
     ["pride_small_phantom","shd_illu_book","mirror"], // 小幻象眼魔 → 幻術士法書
     ["sanct_wyvern","clk_pride_wind","stormguard"], // 翼龍 → 風屬性斗篷
-    ["de_elder_captain","wpn_dual_spike","stun"], // 拉斯塔巴德近衛隊隊長 → 尖刺雙刀
-    ["death_priest_baphomet","amr_priest","rebirth"], // 死亡的司祭(巴風特) → 神官法袍
+    ["de_elder_captain","wpn_dual_spike","vanguard"], // 拉斯塔巴德近衛隊隊長 → 尖刺雙刀
+    ["death_priest_baphomet","amr_priest","ritualWard"], // 死亡的司祭(巴風特) → 神官法袍
     ["chaos_priest_beast","wpn_hate_claw","disease"], // 混沌的司祭(野獸) → 恨之鋼爪
-    ["iv_deathsword","wpn_dark_sword","vampire"], // 象牙塔死亡之劍 → 黑暗之劍
-    ["iv_chimera","amr_centipede","purify"], // 象牙塔奇美拉 → 金屬蜈蚣皮盔甲
-    ["iv_elder","acc_125","spirit"], // 象牙塔長者 → 長老項鍊
-    ["iv_lightball","rng_wind","mirror"], // 象牙塔閃電球 → 風靈戒指
-    ["abyss_water","glv_water_spirit","coldguard"], // 深淵水靈 → 水靈手套
-    ["abyss_fire","glv_fire_spirit","emberguard"], // 深淵火靈 → 火靈手套
-    ["abyss_wind","glv_wind_spirit","stormguard"], // 深淵風靈 → 風靈手套
-    ["pride_iris_mob","arm_99","mirror"], // 艾莉絲 → 力量手套
-    ["pride_terror_zombie_king","arm_99","purify"], // 恐怖的殭屍王 → 力量手套
-    ["iv_lamia","acc_131","purify"], // 象牙塔蛇女 → 靈魂腰帶
-    ["thebes_anus_b","blt_thebes_osiris","rebirth"], // 底比斯 阿努斯(黑) → 底比斯歐西里斯腰帶
+    ["iv_deathsword","wpn_dark_sword","deathChill"], // 象牙塔死亡之劍 → 黑暗之劍
+    ["iv_chimera","amr_centipede","chimeraWard"], // 象牙塔奇美拉 → 金屬蜈蚣皮盔甲
+    ["iv_elder","acc_125","sageWard","魔法"], // 象牙塔長者 → 長老項鍊
+    ["iv_lightball","rng_wind","staticWard","攻擊"], // 象牙塔閃電球 → 風靈戒指
+    ["abyss_water","glv_water_spirit","abyssSpring"], // 深淵水靈 → 水靈手套
+    ["abyss_fire","glv_fire_spirit","abyssEmber"], // 深淵火靈 → 火靈手套
+    ["abyss_wind","glv_wind_spirit","galeGrip"], // 深淵風靈 → 風靈手套
+    ["pride_iris_mob","arm_99","fierceGrip"], // 艾莉絲 → 力量手套
+    ["pride_terror_zombie_king","arm_99","decayWard"], // 恐怖的殭屍王 → 力量手套
+    ["iv_lamia","acc_131","purify","續航"], // 象牙塔蛇女 → 靈魂腰帶
+    ["thebes_anus_b","blt_thebes_osiris","obsidianSpikes","攻擊"], // 底比斯 阿努斯(黑) → 底比斯歐西里斯腰帶
     ["pride_marcus_vampire","wpn_chain_bloodthirst","vampire"], // 馬昆斯吸血鬼 → 嗜血者鎖鏈劍
     ["tomb_guardian_giant","arm_108","spines"], // 巨大墳墓守護者 → 塔盾
     ["iv_blackelder","wpn_witchwand","thunder"], // 象牙塔黑長者 → 巫術魔法杖
     ["flame_avatar","wpn_demon_axe","fireball"], // 炎魔的分身 → 惡魔斧頭
-    ["iv_reaper","glv_reaper","spirit"], // 象牙塔死神 → 死神之手
-    ["iv_blackmage","acc_demonbane","spirit"], // 象牙塔黑魔法師 → 滅魔戒指
-    ["iv_shadow","clk_dark","mirror"], // 象牙塔影魔 → 黑暗斗篷
-    ["thebes_bas","blt_thebes_osiris","mirror"], // 底比斯 巴斯 → 底比斯歐西里斯腰帶
-    ["pride_mummy_king_mob","rng_earth","rebirth"], // 木乃伊王 → 地靈戒指
+    ["iv_reaper","glv_reaper","deathWard"], // 象牙塔死神 → 死神之手
+    ["iv_blackmage","acc_demonbane","hexWard","魔法"], // 象牙塔黑魔法師 → 滅魔戒指
+    ["iv_shadow","clk_dark","shadowWard"], // 象牙塔影魔 → 黑暗斗篷
+    ["thebes_bas","blt_thebes_osiris","goldWard","防禦"], // 底比斯 巴斯 → 底比斯歐西里斯腰帶
+    ["pride_mummy_king_mob","rng_earth","mummyWard","續航"], // 木乃伊王 → 地靈戒指
     ["iv_flameslave","shd_priest_book","flameguard"], // 象牙塔炎魔的奴隸 → 神官魔法書
-    ["iv_spirit","amr_robe","spirit"], // 象牙塔惡靈 → 綿質長袍
-    ["iv_imp","wpn_demon_axe","flame"], // 象牙塔小惡魔 → 惡魔斧頭
-    ["iv_baless","wpn_powerless_baless","fireball"], // 象牙塔巴列斯之影 → 失去魔力的巴列斯魔杖
-    ["thebes_bas_r","blt_thebes_osiris","mirror"], // 底比斯 巴斯(紅) → 底比斯歐西里斯腰帶
-    ["pride_earth_king","rng_earth","bastion"], // 土精靈王 → 地靈戒指
-    ["pride_water_king","rng_water","coldguard"], // 水精靈王 → 水靈戒指
-    ["pride_fire_king","rng_fire","emberguard"], // 火精靈王 → 火靈戒指
-    ["pride_wind_king","rng_wind","stormguard"], // 風精靈王 → 風靈戒指
-    ["iv_hatin","wpn_demon_sword","thunder"], // 哈汀之影 → 惡魔之劍
+    ["iv_spirit","amr_robe","spiritWard"], // 象牙塔惡靈 → 綿質長袍
+    ["iv_imp","wpn_demon_axe","impFlame"], // 象牙塔小惡魔 → 惡魔斧頭
+    ["iv_baless","wpn_powerless_baless","burst"], // 象牙塔巴列斯之影 → 失去魔力的巴列斯魔杖
+    ["thebes_bas_r","blt_thebes_osiris","redWard","攻擊"], // 底比斯 巴斯(紅) → 底比斯歐西里斯腰帶
+    ["pride_earth_king","rng_earth","earthWard","防禦"], // 土精靈王 → 地靈戒指
+    ["pride_water_king","rng_water","waterWard","續航"], // 水精靈王 → 水靈戒指
+    ["pride_fire_king","rng_fire","flameReprisal","攻擊"], // 火精靈王 → 火靈戒指
+    ["pride_wind_king","rng_wind","galeWard","攻擊"], // 風精靈王 → 風靈戒指
+    ["iv_hatin","wpn_demon_sword","lightning"], // 哈汀之影 → 惡魔之劍
     ["pride_vander_mob","wpn_siruge","stun"], // 騎士范德 → 瑟魯基之劍
     ["pride_phantom_boss","wpn_crystal_dagger","stone"], // 不幸的幻象眼魔 → 水晶短劍
-    ["pride_jenis","acc_138","purify"], // 扭曲的潔尼斯女王 → 守護皮帶
+    ["pride_jenis","acc_138","purify","防禦"], // 扭曲的潔尼斯女王 → 守護皮帶
     ["pride_vampire_boss","arm_87","rebirth"], // 恐怖的吸血鬼 → 保護者斗篷
-    ["iv_wing","clk_pride_wind","stormguard"], // 象牙塔翼魔 → 風屬性斗篷
-    ["flame_demon","wpn_hate_claw","fireball"], // 炎魔的惡魔 → 恨之鋼爪
-    ["de_king_slayer","wpn_assassin_mark","poison"], // 暗殺軍王史雷佛 → 暗殺軍王之痕
+    ["iv_wing","clk_pride_wind","wingWard"], // 象牙塔翼魔 → 風屬性斗篷
+    ["flame_demon","wpn_hate_claw","fireClaws"], // 炎魔的惡魔 → 恨之鋼爪
+    ["de_king_slayer","wpn_assassin_mark","deepVenom"], // 暗殺軍王史雷佛 → 暗殺軍王之痕
     ["iv_baphomet","wpn_powerless_baphomet","earthquake"], // 象牙塔巴風特之影 → 失去魔力的巴風特魔杖
-    ["ant_earth_wild_dragon","armguard_dragonscale","bastion"], // 大地荒龍 → 龍鱗臂甲
+    ["ant_earth_wild_dragon","armguard_dragonscale","scaleWard"], // 大地荒龍 → 龍鱗臂甲
     ["ant_kama_nan_king","glv_fire_spirit","emberguard"], // 喀瑪南王 → 火靈手套
     ["ant_kama_flame_king","glv_water_spirit","coldguard"], // 喀瑪焰王 → 水靈手套
-    ["pride_zombie_king","blt_mr","rebirth"], // 死亡的殭屍王 → 抗魔皮帶
-    ["iv_flameshadow","clk_pride_fire","emberguard"], // 象牙塔炎魔之影 → 火屬性斗篷
-    ["iv_demonshadow","wpn_demon_dual","fireball"], // 象牙塔惡魔之影 → 惡魔雙刀
+    ["pride_zombie_king","blt_mr","graveWard","防禦"], // 死亡的殭屍王 → 抗魔皮帶
+    ["iv_flameshadow","clk_pride_fire","flameWard"], // 象牙塔炎魔之影 → 火屬性斗篷
+    ["iv_demonshadow","wpn_demon_dual","darkWave"], // 象牙塔惡魔之影 → 惡魔雙刀
     ["de_king_baranka","wpn_baranka_claw","broken"], // 魔獸軍王巴蘭卡 → 魔獸軍王之爪
     ["flameshadow_guard_baphomet","shd_priest_book","mend"], // 火焰之影親衛隊(巴風特) → 神官魔法書
-    ["pride_mummy_king","rng_earth","rebirth"], // 不死的木乃伊王 → 地靈戒指
-    ["pride_panther_boss","wpn_claw_abyss","stun"], // 地獄的黑豹 → 暗黑鋼爪
+    ["pride_mummy_king","rng_earth","entomb","防禦"], // 不死的木乃伊王 → 地靈戒指
+    ["pride_panther_boss","wpn_claw_abyss","ambush"], // 地獄的黑豹 → 暗黑鋼爪
     ["pride_iris_boss","arm_99","mirror"], // 冷酷的艾莉絲 → 力量手套
-    ["de_king_laia","amr_laia_robe","coldguard"], // 法令軍王蕾雅 → 蕾雅長袍
-    ["abyss_lord","acc_abyss_ring","spirit"], // 深淵之主 → 深淵戒指
-    ["fallen_boss","blt_mr","rebirth"], // 墮落 → 抗魔皮帶
+    ["de_king_laia","amr_laia_robe","witchWard"], // 法令軍王蕾雅 → 蕾雅長袍
+    ["abyss_lord","acc_abyss_ring","spirit","魔法"], // 深淵之主 → 深淵戒指
+    ["fallen_boss","blt_mr","fallenWard","續航"], // 墮落 → 抗魔皮帶
     ["phoenix","wpn_redflame_bow","fireball"], // 不死鳥 → 赤焰之弓
     ["ant_kama_king","wpn_qigu_obsidian","earthquake"], // 喀瑪王 → 黑曜石奇古獸
-    ["giant_ancient","wpn_greatsword","stun"], // 古代巨人 → 巨劍
+    ["giant_ancient","wpn_greatsword","giantBoulder"], // 古代巨人 → 巨劍
     ["ant_queen","wpn_ancient_elf_xbow","poison"], // 巨蟻女皇 → 古代妖精弩槍
     ["ice_demon","wpn_crystal_dagger","freeze"], // 冰魔 → 水晶短劍
-    ["death_boss","wpn_iron_axehead","vampire"], // 死亡 → 鐵斧頭
-    ["thebes_anubis","blt_thebes_osiris","rebirth"], // 底比斯 阿努比斯 → 底比斯歐西里斯腰帶
-    ["thebes_horus","amu_int","stormguard"], // 底比斯 賀洛斯 → 智力項鍊
+    ["death_boss","wpn_iron_axehead","lastBreath"], // 死亡 → 鐵斧頭
+    ["thebes_anubis","blt_thebes_osiris","scaleOfSouls","魔法"], // 底比斯 阿努比斯 → 底比斯歐西里斯腰帶
+    ["thebes_horus","amu_int","stormguard","魔法"], // 底比斯 賀洛斯 → 智力項鍊
     ["de_king_heruby","shd_priest_book","mend"], // 冥法軍王海露拜 → 神官魔法書
     ["chaos_boss","wpn_chaos_thorn","disease"], // 混沌 → 混沌之刺
     ["nm_034","wpn_2hsword","flame"], // 惡魔 → 雙手劍
-    ["ice_queen","glv_crystal","coldguard"], // 冰之女王 → 水晶手套
+    ["ice_queen","glv_crystal","iceMirror"], // 冰之女王 → 水晶手套
     ["pride_vander_boss","wpn_siruge","stun"], // 闇黑的騎士范德 → 瑟魯基之劍
-    ["de_elder_kina","amr_laia_robe","mirror"], // 長老．琪娜 → 蕾雅長袍
+    ["de_elder_kina","amr_laia_robe","arcaneVeil"], // 長老．琪娜 → 蕾雅長袍
     ["pride_lich_boss","clk_silver_light","spirit"], // 不滅的巫妖 → 銀光斗篷
     ["pride_reaper_boss","wpn_dual_abyss","vampire"], // 邪惡的鐮刀死神 → 暗黑雙刀
-    ["de_elder_adiel","glv_dark","purify"], // 長老．艾迪爾 → 黑暗手套
-    ["de_elder_batas","wpn_dual_spike","broken"], // 長老．巴塔斯 → 尖刺雙刀
-    ["de_elder_balos","wpn_red_crystalwand","thunder"], // 長老．巴洛斯 → 紅水晶魔杖
-    ["de_elder_taimas","wpn_blood_2hsword","vampire"], // 長老．泰瑪斯 → 血色巨劍
-    ["lindvior","clk_pride_wind","stormguard"], // 林德拜爾 → 風屬性斗篷
-    ["de_elder_andis","wpn_official_blade","silence"], // 長老．安迪斯 → 武官之刃
-    ["de_elder_ramas","wpn_claw_dark","poison"], // 長老．拉曼斯 → 黑暗鋼爪
-    ["fafurion","acc_131","coldguard"], // 法利昂 → 靈魂腰帶
-    ["antaras","amr_plate","bastion"], // 安塔瑞斯 → 金屬盔甲
-    ["valakas","wpn_qigu_resonance","firestorm"], // 巴拉卡斯 → 共鳴奇古獸
-    ["ant_antharas_mad","wpn_claw_abyss","collapse"], // 被侵蝕的瘋狂安塔瑞斯 → 暗黑鋼爪
-    ["de_elder_balud","wpn_red_crystalwand","firestorm"], // 長老．巴陸德 → 紅水晶魔杖
-    ["sanct_giltas","wpn_official_blade","collapse"], // 吉爾塔斯 → 武官之刃
+    ["de_elder_adiel","glv_dark","shadowStep"], // 長老．艾迪爾 → 黑暗手套
+    ["de_elder_batas","wpn_dual_spike","fracture"], // 長老．巴塔斯 → 尖刺雙刀
+    ["de_elder_balos","wpn_red_crystalwand","stormMark"], // 長老．巴洛斯 → 紅水晶魔杖
+    ["de_elder_taimas","wpn_blood_2hsword","bloodPact"], // 長老．泰瑪斯 → 血色巨劍
+    ["lindvior","clk_pride_wind","dragonWind"], // 林德拜爾 → 風屬性斗篷
+    ["de_elder_andis","wpn_official_blade","silentBlade"], // 長老．安迪斯 → 武官之刃
+    ["de_elder_ramas","wpn_claw_dark","venomClaw"], // 長老．拉曼斯 → 黑暗鋼爪
+    ["fafurion","acc_131","dragonTide","續航"], // 法利昂 → 靈魂腰帶
+    ["antaras","amr_plate","dragonStone"], // 安塔瑞斯 → 金屬盔甲
+    ["valakas","wpn_qigu_resonance","dragonFlame"], // 巴拉卡斯 → 共鳴奇古獸
+    ["ant_antharas_mad","wpn_claw_abyss","madClaw"], // 被侵蝕的瘋狂安塔瑞斯 → 暗黑鋼爪
+    ["de_elder_balud","wpn_red_crystalwand","searingMark"], // 長老．巴陸德 → 紅水晶魔杖
+    ["sanct_giltas","wpn_official_blade","riftJudgement"], // 吉爾塔斯 → 武官之刃
+    // 黑暗妖精匕首。各自追加一件遺物，保留同怪原有的掉落。
+    ["nm_022","wpn_steel_dagger","steelChisel"], // 鋼鐵高崙 Lv35
+    ["lava_golem","wpn_steel_dagger","moltenEdge"], // 熔岩高崙 Lv43
+    ["de_gate_patrol","wpn_wanderer_dagger","patrolMend"], // 黑暗妖精巡守 Lv38
+    ["pirate_drake","wpn_wanderer_dagger","drakeTide"], // 德雷克 Lv42
+    ["nm_025","wpn_shadow_dagger","shadowSeal"], // 影魔 Lv41
+    ["pride_dark_succubus_queen","wpn_shadow_dagger","nightKiss"], // 暗黑思克巴女皇 Lv53
+    ["sr_kamaitachi","wpn_jade_dagger","venomHunt"], // 鎌鼬 Lv65
+    ["tikal_boss_f","wpn_jade_dagger","serpentVenom"], // 提卡爾杰弗雷庫(雌) Lv70
 ];
 (function initRelicEquipmentVariants() {
     const positive = value => Number.isFinite(value) ? Math.max(0, value) : 0;
@@ -2416,12 +2482,23 @@ const RELIC_EQUIPMENT_VARIANTS = [
     function powerOf(mob) {
         const lv = Math.max(1, positive(mob.lv));
         let pressure = (meanRoll(mob.dmg) + positive(mob.db)) / Math.max(0.5, positive(mob.atkSpd));
-        for (const key of ['mag', 'mag2', 'mag3']) {
+        // 估算未計玩家防禦的單體傷害。持續傷害依零 MR 的異常成功率計算，
+        // 不把控制、補血或其他非傷害效果折成固定傷害。
+        function dotPressure(effect) {
+            if (!effect || !effect.d) return 0;
+            const ticks = Math.floor(positive(effect.dur) / Math.max(1, positive(effect.tick)));
+            const landed = effect.pbase == null ? 1 : Math.min(1, positive(effect.pbase) / 200);
+            return positive(effect.d) * ticks * landed;
+        }
+        for (const key of ['mag', 'mag2', 'mag3', 'mag4', 'mag5']) {
             const skill = mob[key];
             if (!skill) continue;
-            const hit = (meanRoll(skill.dmg) + positive(skill.db)) * Math.max(1, positive(skill.times));
-            const dot = positive(skill.d) * Math.max(1, positive(skill.dur) / Math.max(1, positive(skill.tick)));
-            pressure += (hit + dot) / Math.max(1, positive(skill.cd) / 10);
+            const chance = skill.chance == null ? 1 : Math.min(1, positive(skill.chance));
+            const hit = skill.type === 'multi_attack'
+                ? (meanRoll(skill.atkDmg || mob.dmg) + positive(skill.atkDb ?? mob.db)) * (positive(skill.times) || 3)
+                : meanRoll(skill.dmg) + positive(skill.db);
+            const dot = dotPressure(skill) + dotPressure(skill.sec);
+            pressure += chance * (hit + dot) / Math.max(1, positive(skill.cd) / 10);
         }
         // 等級與頭目分帶為主，血量、攻擊壓力與防禦補足同級差異。
         // 僅轉成固定能力預算；不修改怪物、觸發機率、冷卻或職業限制。
@@ -2434,8 +2511,7 @@ const RELIC_EQUIPMENT_VARIANTS = [
     // 原裝備的 eff／共鳴／雙擊等保留；procSkill2 是既有第二施法槽，適用一般武器與奇古獸。
     const spellEffects = {
         fireball: 'sk_fireball', flame: 'sk_blaze', thunder: 'sk_thunder',
-        earthquake: 'sk_earthquake', vampire: 'sk_vampire',
-        firestorm: 'sk_fire_storm', collapse: 'sk_earth_collapse'
+        earthquake: 'sk_earthquake', vampire: 'sk_vampire'
     };
     const statusEffects = {
         stun: 'sk_relic_stun', freeze: 'sk_relic_freeze', slow: 'sk_relic_slow',
@@ -2444,10 +2520,78 @@ const RELIC_EQUIPMENT_VARIANTS = [
     function specialEffect(key, power) {
         const tier = Math.min(5, Math.max(1, Math.floor(power / 30)));
         if (spellEffects[key]) return { procSkill2: { skId: spellEffects[key],
-            rate: key === 'firestorm' || key === 'collapse' ? 3 + Math.floor(tier / 2) : 4 + tier } };
+            rate: 4 + tier } };
         if (statusEffects[key]) return { procStatusSkill: { skId: statusEffects[key],
             rate: key === 'disease' ? 4 + tier : 1 + Math.floor(power / 55) } };
         switch (key) {
+            // 四龍、狂龍、吉爾塔斯及八位長老。沿用原型的穿戴與武器規則。
+            case 'dragonFlame': return { relicSignature: '焚天龍息', procSkill2: { skId: 'sk_fire_storm', rate: 5, targetBelow: 40, boostedRate: 9 } };
+            case 'dragonStone': return { relicSignature: '大地龍甲', physDrGated: 20, crushDr: 15, thorns: 8 };
+            case 'dragonTide': return { relicSignature: '深海回潮', tidalRecovery: { threshold: 40, hpPct: 8, cdSec: 12 }, resWater: 15 };
+            case 'dragonWind': return { relicSignature: '風龍迴旋', er: 5, evadeRecovery: { hp: 30, mp: 6, cdSec: 3 } };
+            case 'riftJudgement': return { relicSignature: '裂界裁決', procSkill2: { skId: 'sk_earth_collapse', rate: 5 }, immParalyzeBonusDmg: 9, hardWear: 20 };
+            case 'madClaw': return { relicSignature: '狂龍碎甲', procSkill2: { skId: 'sk_earthquake', rate: 8 }, hardSkinMult: 1.2, hardWear: 24 };
+            case 'searingMark': return { relicSignature: '灼熱刻印', ele: 'fire', onHitEleVuln: 'fire', procSkill2: { skId: 'sk_blaze', rate: 9 } };
+            case 'stormMark': return { relicSignature: '引雷之印', onHitWet: true, procSkill2: { skId: 'sk_thunder', rate: 7 } };
+            case 'venomClaw': return { relicSignature: '腐毒之爪', procPoison: { rate: 16, dmg: [22, 1], dur: 6, tick: 1 }, poisonMult: 1.2 };
+            case 'silentBlade': return { relicSignature: '緘默之刃', procStatusSkill: { skId: 'sk_relic_silence', rate: 3 }, silencedBonusDmg: 12 };
+            case 'bloodPact': return { relicSignature: '瀕危血契', procSkill2: { skId: 'sk_vampire', rate: 7, selfBelow: 40, boostedRate: 15 } };
+            case 'fracture': return { relicSignature: '裂刃汲魔', procStatusSkill: { skId: 'sk_relic_broken', rate: 4 }, mpOnComboHit: 4 };
+            case 'shadowStep': return { relicSignature: '影步回生', statusHealHp: 40, hitstunReduce: 2, er: 3 };
+            case 'arcaneVeil': return { relicSignature: '魔力織幕', magicRefund: { pct: 12, limit: 12 }, resNone: 8 };
+            // 雙匕首的兩手各依當次命中的武器觸發，翡翠原型的傑德普雷仍獨立判定。
+            case 'steelChisel': return { hardWear: 8 };
+            case 'moltenEdge': return { procBurn: { rate: 10, dmg: 12, dur: 4, tick: 1 } };
+            case 'patrolMend': return { procHealFlat: { rate: 12, hp: 25 } };
+            case 'drakeTide': return { onHitEleDmg: { ele: 'water', rate: 12, dmg: 45 } };
+            case 'shadowSeal': return { procStatusSkill: { skId: 'sk_relic_silence', rate: 4 } };
+            case 'nightKiss': return { vampPct: 0.05 };
+            case 'venomHunt': return { poisonedBonusDmg: 9 };
+            case 'serpentVenom': return { procPoison: { rate: 15, dmg: [20, 1], dur: 6, tick: 1 } };
+            // 同原型改用不同條件與戰鬥用途。基礎能力仍按掉落怪物評分計算。
+            case 'sageWard': return { resNone: 8, dotMpRefund: 12 };
+            case 'deathWard': return { thorns: 7, statusHealHp: 24 };
+            case 'hexWard': return { immBlind: true, dotMpRefund: 10 };
+            case 'spiritWard': return { immSlow: true, statusHealHp: 21 };
+            case 'openingVenom': return { procPoison: { rate: 10, dmg: [18, 1], dur: 5, tick: 1 }, fullHpMult: 1.15 };
+            case 'earthWard': return { physDrGated: 13, crushDr: 5 };
+            case 'scaleWard': return { physDrGated: 14, thorns: 5, resEarth: 8 };
+            case 'ironWard': return { crushDr: 12, thorns: 9 };
+            case 'abyssEmber': return { thorns: 9, resNone: 5 };
+            case 'flameReprisal': return { thorns: 6, statusHealHp: 14 };
+            case 'flameWard': return { fireNullify: true, dotMpRefund: 11 };
+            case 'impFlame': return { procSkill2: { skId: 'sk_firearrow', rate: 10 }, heavyBonusDmg: 7 };
+            case 'abyssSpring': return { statusHealHp: 30, dotMpRefund: 12 };
+            case 'waterWard': return { immBurn: true, statusHealHp: 18 };
+            case 'obsidianSpikes': return { thorns: 7, atkSpdPct: 2 };
+            case 'ritualWard': return { resNone: 9, statusHealHp: 25 };
+            case 'mummyWard': return { thorns: 5, dotMpRefund: 9 };
+            case 'staticWard': return { er: 2, thorns: 5 };
+            case 'fierceGrip': return { meleeHaste: 4, hitstunReduce: 1 };
+            case 'shadowWard': return { er: 3, dmgReflect: 3 };
+            case 'goldWard': return { physDrGated: 10, resNone: 6 };
+            case 'redWard': return { atkSpdPct: 3, statusHealHp: 16 };
+            case 'galeGrip': return { er: 3, dotMpRefund: 13 };
+            case 'galeWard': return { er: 2, hitstunReduce: 1 };
+            case 'wingWard': return { immSlow: true, er: 3 };
+            case 'vanguard': return { procStatusSkill: { skId: 'sk_relic_broken', rate: 3 }, fullHpMult: 1.12 };
+            case 'ambush': return { procStatusSkill: { skId: 'sk_relic_slow', rate: 4 }, fullHpMult: 1.22 };
+            case 'giantBoulder': return { procSkill2: { skId: 'sk_rock_prison', rate: 7 }, hardWear: 15 };
+            case 'deathChill': return { procSkill2: { skId: 'sk_cold_shiver', rate: 9 } };
+            case 'chimeraWard': return { immBurn: true, thorns: 7 };
+            case 'decayWard': return { crushDr: 10, statusHealHp: 22 };
+            case 'lightning': return { procSkill2: { skId: 'sk_aurora', rate: 9 } };
+            case 'burst': return { procSkill2: { skId: 'sk_fireball_burst', rate: 6 } };
+            case 'fireClaws': return { procSkill2: { skId: 'sk_hell_fang', rate: 8 }, ele: 'fire' };
+            case 'darkWave': return { procSkill2: { skId: 'sk_darkwave', rate: 7 } };
+            case 'graveWard': return { crushDr: 12, statusHealHp: 30 };
+            case 'entomb': return { physDrGated: 12, thorns: 5 };
+            case 'fallenWard': return { resNone: 10, dotMpRefund: 17 };
+            case 'scaleOfSouls': return { immSilence: true, statusHealHp: 20 };
+            case 'deepVenom': return { procPoison: { rate: 12, dmg: [28, 1], dur: 5, tick: 1 }, mpOnComboHit: 3 };
+            case 'witchWard': return { immSilence: true, dotMpRefund: 18 };
+            case 'iceMirror': return { dmgReflect: 5, resWater: 12, thorns: 6 };
+            case 'lastBreath': return { procSkill2: { skId: 'sk_demon_kiss', rate: 8 }, hpOnHit: 3 };
             case 'poison': return { procPoison: { rate: 8 + tier * 2, dmg: [6 + tier * 4, 1], dur: 6, tick: 1 } };
             case 'mend': return { onDmgHeal: power < 80 ? 'sk_heal1' : 'sk_heal_mid', onDmgHealCd: Math.max(5, 9 - tier) };
             case 'spines': return { thorns: 4 + tier * 3, physDrGated: 8 + tier * 2 };
@@ -2464,7 +2608,7 @@ const RELIC_EQUIPMENT_VARIANTS = [
         }
     }
 
-    for (const [mobId, baseId, effectKey] of RELIC_EQUIPMENT_VARIANTS) {
+    for (const [mobId, baseId, effectKey, role] of RELIC_EQUIPMENT_VARIANTS) {
         const mob = DB.mobs[mobId], base = DB.items[baseId];
         if (!mob || !base || base.relic || base.legend || !['wpn', 'arm', 'acc'].includes(base.type)
             || base.isArrow || base.slot === 'petwpn' || base.slot === 'petarm')
@@ -2488,7 +2632,14 @@ const RELIC_EQUIPMENT_VARIANTS = [
         };
         if (base.type === 'wpn') {
             add('dmgS', Math.ceil(power / 20)); add('dmgL', Math.ceil(power / 20));
-            add('hit', Math.ceil(power / 12)); add('dmgBonus', Math.ceil(power / 8));
+            // 奇古獸的必中魔法普攻不採計物理命中和近傷，沿用下方的魔法加成。
+            if (base.qigu) {
+                delete item.hit;
+                delete item.dmgBonus;
+            } else {
+                add('hit', Math.ceil(power / 12)); add('dmgBonus', Math.ceil(power / 8));
+            }
+            delete item.extraMpPerEn; // 遺物無法強化，魔法點數只保留固定值。
             if (base.qigu || base.isWand || base.extraMp || /杖|水晶球/.test(base.n)) {
                 add('extraMp', Math.ceil(power / 20)); add('mdmg', Math.floor(power / 40));
             }
@@ -2496,15 +2647,35 @@ const RELIC_EQUIPMENT_VARIANTS = [
             add('ac', Math.ceil(power / 15)); add('dr', Math.floor(power / 35));
             add('mr', Math.ceil(power / 10)); add('mhp', 5 * Math.ceil(power / 10));
         } else {
-            add('ac', Math.floor(power / 30)); add('dr', Math.floor(power / 40));
-            add('mr', Math.ceil(power / 10)); add('mhp', 5 * Math.ceil(power / 10));
-            add('extraDmg', Math.floor(power / 25)); add('extraHit', Math.floor(power / 25));
+            // 多格戒指的數值照常累加，攻、防、魔法與續航分開給，保留原型能力。
+            item.relicAccessoryRole = role;
+            const rank = Math.min(4, Math.max(1, Math.floor(power / 30)));
+            switch (role) {
+            case '攻擊':
+                add('extraDmg', rank); add('extraHit', rank); add('mhp', 5 * rank);
+                break;
+            case '防禦':
+                add('ac', rank); add('dr', Math.ceil(rank / 2));
+                add('mr', 2 * rank); add('mhp', 10 * rank);
+                break;
+            case '魔法':
+                add('mdmg', Math.ceil(rank / 2)); add('magicHit', Math.max(1, rank - 1));
+                add('mr', 2 * rank); add('mmp', 10 * rank);
+                break;
+            case '續航':
+                add('mhp', 15 * rank); add('mmp', 5 * rank);
+                add('hpR', 2 * rank); add('mpR', rank);
+                break;
+            default: throw new Error('Missing relic accessory role: ' + id);
+            }
         }
         const effects = specialEffect(effectKey, power);
         for (const key of Object.keys(effects)) {
             if (base[key] !== undefined) throw new Error('Relic effect conflicts with base: ' + id + '/' + key);
         }
         Object.assign(item, effects);
+        const specialty = [role && (role + '型'), item.relicSignature].filter(Boolean).join('・');
+        if (specialty) item.d = '【遺物】' + specialty + '。' + mob.n + '遺留的' + base.n + '。';
         DB.items[id] = item;
         ITEM_WEIGHTS[item.n] = ITEM_WEIGHTS[base.n] || 0;
         const drops = MOB_DROPS[mob.n] || (MOB_DROPS[mob.n] = []);

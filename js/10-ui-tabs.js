@@ -39,7 +39,14 @@ function refreshClassicSkillBookOnly() {
     if (div) renderClassicSkillBook(div);
     if (typeof updateSummonLock === 'function') updateSummonLock();
 }
+function darkSkillTierLabel(tier) {
+    return '第' + (['', '一', '二', '三'][tier] || tier) + '階黑暗妖精魔法';
+}
 function classicSkillChooseTier(tier) {
+    if (classicSkillBookState.mode === 'class' && player.cls === 'dark') {
+        classicSkillSelectTier(tier);
+        return;
+    }
     classicSkillBookState.mode = 'general';
     classicSkillBookState.tier = Math.max(1, Math.min(10, parseInt(tier, 10) || 1));
     refreshClassicSkillBookOnly();
@@ -56,6 +63,11 @@ function classicSkillSelectTier(tier) {
     if (strip) strip.style.backgroundImage = "url('assets/ui/skill-level/" + (538 + tier) + ".png')";
     let heading = document.querySelector('#tab-skill .classic-skill-heading');
     if (heading && classicSkillBookState.mode === 'general') heading.textContent = tier + '階一般魔法';
+    if (classicSkillBookState.mode === 'class' && player.cls === 'dark') {
+        document.querySelectorAll('#tab-skill .dark-skill-tier').forEach(el => {
+            el.classList.toggle('active', +el.dataset.tier === tier);
+        });
+    }
 }
 function classicSkillSyncTierFromScroll(view) {
     if (!view || classicSkillBookState.mode !== 'general') return;
@@ -78,7 +90,7 @@ function classicSkillChooseMode(mode) {
     refreshClassicSkillBookOnly();
 }
 function classicSkillClassLabel() {
-    return ({ knight:'騎士技術', mage:'法師魔法', elf:'精靈魔法', dark:'黑妖魔法', illusion:'幻術魔法', dragon:'龍騎魔法', warrior:'戰士技能', royal:'王族魔法' })[player.cls] || '職業技能';
+    return ({ knight:'騎士技術', mage:'法師魔法', elf:'精靈魔法', dark:'黑暗妖精魔法', illusion:'幻術魔法', dragon:'龍騎魔法', warrior:'戰士技能', royal:'王族魔法' })[player.cls] || '職業技能';
 }
 function classicSkillIsClassSkill(sk) {
     if (!sk || sk.procOnly) return false;
@@ -103,19 +115,29 @@ function renderClassicSkillBook(sDiv) {
     if (stateBook.mode === 'equipment' && !granted.length) stateBook.mode = 'general';
     if (stateBook.mode === 'general' && !accessibleGeneral.length && classSkills.length) stateBook.mode = 'class';   // 🔧 無一般魔法職業(騎士/戰士)→預設顯示職業技能，不留空白格
 
-    let tierAvailable = new Set(accessibleGeneral.map(id => +DB.skills[id].tier));
+    const darkPage = stateBook.mode === 'class' && player.cls === 'dark';
+    const tierSkills = darkPage ? classSkills : accessibleGeneral;
+    const tierAvailable = new Set(tierSkills.map(id => +DB.skills[id].tier));
+    if ((darkPage || stateBook.mode === 'general') && tierAvailable.size && !tierAvailable.has(stateBook.tier)) {
+        stateBook.tier = Math.min(...tierAvailable);
+    }
     let list = [];
-    if (stateBook.mode === 'class') list = classSkills.map(id => ({ id:id, tier:null }));
+    if (stateBook.mode === 'class' && !darkPage) list = classSkills.map(id => ({ id:id, tier:null }));
     else if (stateBook.mode === 'equipment') list = granted.map(id => ({ id:id, tier:null }));
     else {
         Array.from(tierAvailable).sort((a,b) => a-b).forEach(tier => {
-            let group = accessibleGeneral.filter(id => +DB.skills[id].tier === tier).map(id => ({ id:id, tier:tier }));
-            while (group.length % 4) group.push({ id:null, tier:tier });
+            if (darkPage) list.push({ heading: darkSkillTierLabel(tier), tier });
+            let group = tierSkills.filter(id => +DB.skills[id].tier === tier).map(id => ({ id:id, tier:tier }));
+            while (group.length % CLASSIC_GRID_COLUMNS) group.push({ id:null, tier:tier });
             list.push.apply(list, group);
         });
     }
-    while (list.length < CLASSIC_PAGE_CELLS) list.push({ id:null, tier:null });
+    while (!darkPage && list.length < CLASSIC_PAGE_CELLS) list.push({ id:null, tier:null });
     let cells = list.map(entry => {
+        if (entry.heading) {
+            const active = entry.tier === stateBook.tier ? ' active' : '';
+            return '<div class="dark-skill-tier' + active + '" data-tier="' + entry.tier + '">' + entry.heading + '</div>';
+        }
         let id = entry.id;
         if (!id) return '<div class="classic-skill-cell classic-skill-empty"></div>';
         let sk = DB.skills[id];
@@ -134,7 +156,7 @@ function renderClassicSkillBook(sDiv) {
     }).join('');
 
     let tierButtons = '';
-    for (let t = 1; t <= 10; t++) tierButtons += '<button class="classic-skill-tier-hit tier-' + t + (tierAvailable.has(t) ? '' : ' disabled') + '" ' + (tierAvailable.has(t) ? 'onclick="classicSkillChooseTier(' + t + ')"' : 'disabled') + ' title="' + t + '階一般魔法"></button>';
+    for (let t = 1; t <= 10; t++) tierButtons += '<button class="classic-skill-tier-hit tier-' + t + (tierAvailable.has(t) ? '' : ' disabled') + '" ' + (tierAvailable.has(t) ? 'onclick="classicSkillChooseTier(' + t + ')"' : 'disabled') + ' title="' + (darkPage ? darkSkillTierLabel(t) : t + '階一般魔法') + '"></button>';
     let sprite = 538 + stateBook.tier;
     let modeButtons = '<button class="' + (stateBook.mode === 'general' ? 'active' : '') + '" onclick="classicSkillChooseMode(\'general\')">一般</button>'
         + (classSkills.length ? '<button class="' + (stateBook.mode === 'class' ? 'active' : '') + '" onclick="classicSkillChooseMode(\'class\')">' + (player.cls === 'elf' ? '精靈' : '職業') + '</button>' : '')
@@ -146,13 +168,37 @@ function renderClassicSkillBook(sDiv) {
         + '<div class="classic-skill-heading">' + heading + '</div>'
         + '<div class="classic-skill-mode">' + modeButtons + '</div>'
         + '<div class="classic-skill-tier-strip" style="background-image:url(\'assets/ui/skill-level/' + sprite + '.png\')">' + tierButtons + '</div>'
-        + '<div class="classic-skill-grid-scroll" onscroll="classicSkillSyncTierFromScroll(this)"><div class="classic-skill-grid">' + cells + '</div></div>'
+        + '<div class="classic-skill-grid-scroll" onscroll="classicSkillSyncTierFromScroll(this)"><div class="classic-skill-grid' + (darkPage ? ' dark-skill-tiers' : '') + '">' + cells + '</div></div>'
         + '<button type="button" class="classic-skill-scroll classic-skill-scroll-up" aria-label="技能向上捲動" onclick="classicSkillScrollRows(-1)"></button>'
         + '<button type="button" class="classic-skill-scroll classic-skill-scroll-down" aria-label="技能向下捲動" onclick="classicSkillScrollRows(1)"></button>'
         + '<div class="classic-skill-stat classic-skill-stat-sp">' + _spv + '</div>'
         + '<div class="classic-skill-stat classic-skill-stat-mr">' + _mrv + '</div>'
         + '</div>';
 }
+// 物品實例對應到畫面格位。物件換過、節點失效或快速操作中的數量變動都走完整重建。
+let _tabRows = new WeakMap();
+function _updateTabStackCount(item, row) {
+    const icon = row.el.querySelector('.classic-icon-box');
+    const name = row.el.querySelector('.classic-name-box > .font-bold');
+    if (!icon || !name || !row.el.isConnected) return false;
+    name.innerHTML = getItemFullName(item);
+    let badge = icon.querySelector('.is-count');
+    if (!(Number(item.en) > 0) && item.cnt > 1) {
+        if (!badge) {
+            badge = document.createElement('span');
+            badge.className = 'classic-icon-corner-value is-count';
+            icon.appendChild(badge);
+        }
+        badge.textContent = item.cnt.toLocaleString();
+    } else if (badge) badge.remove();
+    row.count = item.cnt;
+    if (row.equipped && typeof refreshEquipmentCount === 'function') refreshEquipmentCount(item);
+    return true;
+}
+function _inventoryTabKey(d) {
+    return d.type === 'wpn' ? 'wpn' : (d.type === 'arm' || d.type === 'acc') ? 'arm' : 'item';
+}
+const _itemTabIds = { wpn: 'tab-weapons', arm: 'tab-armors', item: 'tab-items', equip: 'tab-equip', skill: 'tab-skill' };
 function renderTabs(force) {
     if (typeof _deferItemTransactionEffect === 'function' && _deferItemTransactionEffect(renderTabs, arguments)) return;
     if(state.ff || (typeof catchupActive === 'function' && catchupActive())) return; // 補跑全部完成前不刷新畫面
@@ -161,25 +207,72 @@ function renderTabs(force) {
     // 🚀 戰鬥 tick 內的高頻變動(扣箭/耗肉)：合併成一次重建(節流 250ms)，降低狩獵卡頓；使用者操作(非 tick)維持即時回饋
     if(!force && state.inTick) { if(!_tabThrottleTimer) _tabThrottleTimer = setTimeout(function(){ _tabThrottleTimer = null; renderTabs(); }, TAB_REBUILD_THROTTLE_MS); return; }
     if(_tabThrottleTimer) { clearTimeout(_tabThrottleTimer); _tabThrottleTimer = null; }
-    // ===== 內容簽章：背包/裝備/技能等實際內容沒變時直接跳過重建 =====
-    // 避免戰鬥中(掉寶、射箭扣箭、夥伴耗肉等)頻繁重繪，導致游標所在欄位閃動、捲動跳回頂端、以及 mousedown/mouseup 落在不同元素造成點擊失效。
-    let _sig = (function(){
-        let inv = player.inv.map(i => itemSig(i) + '.' + (i.cnt||1) + '.' + (i.lock?1:0) + '.' + (i.junk?1:0)).join(';');   // 🔧 架構#3：改用統一簽章（修正先前祝福/詛咒同被壓成 1 的重繪遺漏）
-        let eq = Object.keys(player.eq).map(k => { let e = player.eq[k]; return e ? `${k}:${itemSig(e)}.${e.cnt||0}` : k+':'; }).join(',');   // 🔧 補上先前缺漏的 attr / anc
-        let dd = player.d;
-        // 🩹 v3.5.87 簽章補實際繪出的衍生值·防 buff 到期顯示卡舊：裝備分頁標頭的負重(weightPct/loadTier)與經典技能視窗的魔法傷害/MR(magicDmg/mr)
-        //    —— 五維總和不變時（如負重強化 buff、龍族覺醒 mr×1.15 到期）這些畫面值仍會變，須納入簽章才會觸發重繪
-        return `${inv}#${eq}#${(player.skills||[]).join(',')}#${(player.grantedSkills||[]).join(',')}#${player.cls}#${player.lv}#${player.elfEle||''}#${player.mastery||''}#${dd.str+dd.dex+dd.con+dd.int+dd.wis}#${dd.weightPct||0}.${dd.loadTier||0}.${Math.round(dd.magicDmg||0)}.${Math.round(dd.mr||0)}`;
-    })();
-    if(!force && _sig === renderTabs._sig) return;
-    renderTabs._sig = _sig;
-    // 真的要重建時，先記住各分頁的捲動位置，重建後還原（避免跳回頂端）
-    let _scroll = {};
-    ['tab-items','tab-weapons','tab-armors','tab-equip','tab-skill'].forEach(id => { let el = document.getElementById(id); if(el) { let sc=el.querySelector('.classic-inventory-viewport,.classic-skill-grid-scroll'); _scroll[id] = sc ? sc.scrollTop : el.scrollTop; } });   // 🎨 v3.0.40 1.8皮膚：捲動位置存在內層 viewport（技能頁為 .classic-skill-grid-scroll）
+    // 每個分頁獨立判斷是否需要重建。相同 uid 的新實例也要重綁點擊事件。
+    const prev = !force && renderTabs._sig;
+    const dirty = new Set();
+    const changedCounts = [];
+    function rowKey(it, tab) {
+        const row = prev && _tabRows.get(it);
+        if (!row || !row.el.isConnected || row.equipped !== (tab === 'equip')) dirty.add(tab);
+        else if (row.count !== it.cnt) changedCounts.push([it, row, tab]);
+        return [it.uid, itemSig(it), +!!it.lock, +!!it.junk].join('.');
+    }
+    const inv = { wpn: [], arm: [], item: [] };
+    for (const it of player.inv) {
+        const d = DB.items[it.id];
+        if (!d) continue;
+        const tab = _inventoryTabKey(d);
+        inv[tab].push(rowKey(it, tab));
+    }
+    const eq = Object.keys(player.eq).map(k => k + ':' + (player.eq[k] ? rowKey(player.eq[k], 'equip') : '')).join(',');
+    const dd = player.d;
+    const role = [player.cls, player.avatar, player.lv, player.elfEle, player.mastery,
+        (player.skills || []).join(','), (player.grantedSkills || []).join(',')].join('#');
+    const sig = {
+        wpn: inv.wpn.join(';'), arm: inv.arm.join(';'), item: inv.item.join(';'),
+        equip: [eq, dd.weightPct || 0, dd.loadTier || 0, dd.str + dd.dex + dd.con + dd.int + dd.wis].join('#'),
+        skill: [Math.round(dd.magicDmg || 0), Math.round(dd.mr || 0)].join('#'),
+        role
+    };
+    for (const tab in _itemTabIds) {
+        if (!prev || prev.role !== role || prev[tab] !== sig[tab]) dirty.add(tab);
+    }
+    if (!dirty.size && !changedCounts.length) return;
+    // 快速強化表頭會用到另一頁的卷軸數量，操作期間需同步重建。
+    const quick = Object.values(quickEnh).some(x => x.active) || Object.values(quickJunk).some(x => x.active);
+    if (quick) for (const tab in inv) dirty.add(tab);
+    for (const [it, row, tab] of changedCounts) {
+        if (!dirty.has(tab) && !_updateTabStackCount(it, row)) dirty.add(tab);
+    }
+    if (!dirty.size) return;
+    renderTabs._sig = null;
+    if (!prev) _tabRows = new WeakMap();
+    const panels = {}, scroll = {};
+    for (const tab of dirty) {
+        const el = panels[tab] = document.getElementById(_itemTabIds[tab]);
+        const scroller = el.querySelector('.classic-inventory-viewport,.classic-skill-grid-scroll') || el;
+        scroll[tab] = scroller.scrollTop;
+    }
+    if (panels.equip) _renderEquippedSlots(panels.equip);
+    if (panels.wpn || panels.arm || panels.item) _renderInventoryPages(panels);
+    if (panels.skill) renderClassicSkillBook(panels.skill);
+    for (const [tab, el] of Object.entries(panels)) {
+        if (tab !== 'skill') decorateClassicInventoryTab(el);
+        if (scroll[tab]) {
+            const scroller = el.querySelector('.classic-inventory-viewport,.classic-skill-grid-scroll') || el;
+            scroller.scrollTop = scroll[tab];
+        }
+    }
+    updateSummonLock();
+    if (typeof refreshEquipmentWindow === 'function') refreshEquipmentWindow();
+    renderTabs._sig = sig;
+}
 
-    let eDiv = document.getElementById('tab-equip'); eDiv.innerHTML = '';
+function _renderEquippedSlots(eDiv) {
+    eDiv.innerHTML = '';
     { let _wd = player.d || {}; let _t = _wd.loadTier || 0; let _hdr = document.createElement('div'); _hdr.className = 'classic-list-toolbar text-center py-0.5 rounded bg-slate-900/60 border border-slate-700 text-sm font-bold leading-tight' + (_t >= 1 ? ' cursor-help' : ''); if (_t >= 1) { _hdr.title = _t === 1 ? '負重50%↑：HP/MP不自然恢復' : (_t === 2 ? '負重82%↑：HP/MP不自然恢復、停自動施法、攻速變慢' : '負重100%↑：HP/MP不自然恢復、停自動施法、攻速大幅變慢'); } _hdr.innerHTML = `<span class="${getLoadColor(_t)}">負重 ${_wd.weightPct||0}%</span>`; eDiv.appendChild(_hdr); }
-    const _baseSlots = [{k:'wpn',n:'武器'}, ...((player.cls === 'warrior' && (player.skills.includes('sk_warrior_dualaxe') || player.eq.offwpn)) ? [{k:'offwpn',n:'副手武器'}] : []), {k:'shield',n:'副手'},{k:'helm',n:'頭盔'},{k:'armor',n:'盔甲'},{k:'shin',n:'脛甲'},{k:'tshirt',n:'T恤'},{k:'cloak',n:'斗篷'},{k:'gloves',n:'手套'},{k:'boots',n:'長靴'},{k:'amulet',n:'項鍊'},{k:'ear1',n:'耳環'},{k:'ear2',n:'耳環'},{k:'ring1',n:'戒指'},{k:'ring2',n:'戒指'},{k:'ring3',n:'戒指'},{k:'ring4',n:'戒指'},{k:'belt',n:'腰帶'},{k:'doll',n:'魔法娃娃'},{k:'arrow',n:'箭矢'}];   // 🦴 v3.3.21 移除已停用的 {k:'pet'} 空格（v3.2.37 玩家 eq.pet 拆除→改亞丁包武保管·此欄恆空）   // ⚔️ offwpn：戰士學會迅猛雙斧後顯示副手武器欄
+    const showOffWeapon = player.eq.offwpn || (player.cls === 'warrior' && player.skills.includes('sk_warrior_dualaxe')) || darkDualDaggerLearned(player);
+    const _baseSlots = [{k:'wpn',n:'武器'}, ...(showOffWeapon ? [{k:'offwpn',n:'副手武器'}] : []), {k:'shield',n:'副手'},{k:'helm',n:'頭盔'},{k:'armor',n:'盔甲'},{k:'shin',n:'脛甲'},{k:'tshirt',n:'T恤'},{k:'cloak',n:'斗篷'},{k:'gloves',n:'手套'},{k:'boots',n:'長靴'},{k:'amulet',n:'項鍊'},{k:'ear1',n:'耳環'},{k:'ear2',n:'耳環'},{k:'ring1',n:'戒指'},{k:'ring2',n:'戒指'},{k:'ring3',n:'戒指'},{k:'ring4',n:'戒指'},{k:'belt',n:'腰帶'},{k:'doll',n:'魔法娃娃'},{k:'arrow',n:'箭矢'}];   // 🦴 v3.3.21 移除已停用的 {k:'pet'} 空格（v3.2.37 玩家 eq.pet 拆除→改亞丁包武保管·此欄恆空）
     const _remSlots = (typeof SHERINE_REMAINS !== 'undefined') ? SHERINE_REMAINS.map(r => ({ k: r.id, n: '遺骸' + r.n })) : [];   // 🦴 v3.1.68 席琳遺骸 8 格（欄位鍵=物品id）·⚠️ 同一組 8 格也顯示在 js/19 嵌入式裝備面板的第 2 頁（PAGE_SLOTS[1]，js/19 自 v3.5.87 起已無浮動模式）→ 日後新增遺骸種類兩處都要同步
     // 🦴 新版第一頁為 4 欄 × 6 排＝24 格；一般裝備補滿第一頁後，8 格遺骸固定落在第 25~32 格（第二頁前兩排）。
     const _padCells = Math.max(0, CLASSIC_PAGE_CELLS - _baseSlots.length);
@@ -210,6 +303,8 @@ function renderTabs(force) {
     if(setCheck['orin'] >= 2) activeSets.push('orin');   // 🔱 歐林西瑪套裝：2 件齊→欄位底色亮起
     if(setCheck['icequeen_charm'] >= 3) activeSets.push('icequeen_charm');   // ❄️👸 冰之女王魅力套裝：3 件齊→欄位底色亮起
     if(setCheck['frost'] >= 3) activeSets.push('frost');   // ❄️ 寒冰套裝：3 件齊→欄位底色亮起
+    if (setCheck.deepbluepirate >= 4) activeSets.push('deepbluepirate');
+    if (setCheck.lizard >= 4) activeSets.push('lizard');
     if(setCheck['bluepirate'] >= 4) activeSets.push('bluepirate');   // 🏴‍☠️ 藍海賊套裝：4 件齊→欄位底色亮起
     if(setCheck['priest'] >= 5) activeSets.push('priest');   // 🏺 v3.7.52 司祭苦行套裝：5 件齊→欄位底色亮起
 
@@ -254,6 +349,7 @@ function renderTabs(force) {
             el.setAttribute('data-tip-uid', eq.uid); el.setAttribute('data-tip-src', 'eq');   // 🖱️ 裝備欄 hover 即時顯示完整資訊 tooltip（同背包/裝備視窗·取代原生 title 慢速）
             if (eq.lock) el.classList.add('classic-item-locked');
             el.innerHTML = `<div class="classic-icon-box">${imgHtml}${_equippedBadge}${_cornerValue}</div><div class="classic-name-box"><span class="classic-slot-name">${s.n}</span><span class="${getItemColor(eq)} font-bold">${getItemFullName(eq)}</span></div>${eq.lock ? '<span class="classic-item-lock-badge" aria-hidden="true">🔒</span>' : ''}`;
+            _tabRows.set(eq, { el, count: eq.cnt, equipped: true });
             el.onclick = () => openModal(eq, true, s.k);
         } else {
             let _rlv = (s.k === 'ring3') ? 76 : (s.k === 'ring4') ? 81 : (s.k === 'ear2') ? 59 : 0;   // 🔧 第3/4戒指欄、第2耳環欄等級需求
@@ -263,20 +359,19 @@ function renderTabs(force) {
         }
         eDiv.appendChild(el);
     });
-    
-    // 👇 清空新的三個面板
-    let wDiv = document.getElementById('tab-weapons'); wDiv.innerHTML = '';
-    let aDiv = document.getElementById('tab-armors'); aDiv.innerHTML = '';
-    let iDiv = document.getElementById('tab-items'); iDiv.innerHTML = '';
+}
 
-    // ⚡🗑️ 快速操作頭部：武器/防具分頁＝[快速強化][快速廢品]；道具分頁＝[快速廢品]
-    wDiv.appendChild(buildQuickHeader('wpn'));
-    aDiv.appendChild(buildQuickHeader('arm'));
-    iDiv.appendChild(buildQuickHeader('item'));
-
-player.inv.forEach(i => {
-    if(!DB.items[i.id]) return;
-    let d = DB.items[i.id];
+function _renderInventoryPages(panels) {
+    for (const tab of ['wpn', 'arm', 'item']) {
+        if (!panels[tab]) continue;
+        panels[tab].innerHTML = '';
+        panels[tab].appendChild(buildQuickHeader(tab));
+    }
+    player.inv.forEach(i => {
+    const d = DB.items[i.id];
+    if (!d) return;
+    const panel = panels[_inventoryTabKey(d)];
+    if (!panel) return;
 
     // ===== 視覺狀態判定 =====
     let statusTag = '';
@@ -361,26 +456,9 @@ player.inv.forEach(i => {
         }
     }
     
-    // 🎯 物品分流邏輯
-    if (d.type === 'wpn') {
-        wDiv.appendChild(el); 
-    } else if (d.type === 'arm' || d.type === 'acc') {
-        aDiv.appendChild(el); 
-    } else {
-        iDiv.appendChild(el); 
-    }
-});
-    // 🎨 v3.0.40 1.8 物品介面：保留原清單事件與功能，只把內容搬入八格皮膚的可捲動區。
-    [eDiv,wDiv,aDiv,iDiv].forEach(decorateClassicInventoryTab);
-
-    // 🎨 技能欄使用新版 4×6 皮膚（技能欄位.png·tier strip 導覽·底部 S.power=魔法傷害/M.resist=MR）。
-    //    取代原「依學習來源分組 ICON」排版；仍走 data-tip-skill tooltip、manualCast、updateSummonLock。
-    let sDiv = document.getElementById('tab-skill');
-    renderClassicSkillBook(sDiv);
-    // 還原各分頁捲動位置
-    ['tab-items','tab-weapons','tab-armors','tab-equip','tab-skill'].forEach(id => { let el = document.getElementById(id); if(el && _scroll[id] != null) { let sc=el.querySelector('.classic-inventory-viewport,.classic-skill-grid-scroll'); if(sc)sc.scrollTop=_scroll[id]; else el.scrollTop=_scroll[id]; } });   // 🎨 v3.0.40 1.8皮膚：捲動位置還原到內層 viewport（技能頁為 .classic-skill-grid-scroll）
-    updateSummonLock();
-    if (typeof refreshEquipmentWindow === 'function') refreshEquipmentWindow();
+    _tabRows.set(i, { el, count: i.cnt, equipped: false });
+    panel.appendChild(el);
+    });
 }
 
 // 🎨 v3.0.40 1.8 風格道具欄皮膚（移植自參考版）：把分頁內容搬進「八格框底圖」的可捲動 viewport，
@@ -621,6 +699,9 @@ function formatBonus(val) {
 
 // 武器種類標籤（單手劍 / 武士刀 / 匕首）；武士刀與瑟魯基之劍同時具單手劍與武士刀
 const WEAPON_TAGS = {
+    relic_wing_chaos_blades: ['雙刀'], relic_monkey_staff: ['單手鈍器'],
+    wpn_vander_sword: ['雙手劍'], wpn_thebes_2hsword: ['雙手劍'], wpn_giltas_sword: ['雙手劍'],
+    wpn_dragon_2h: ['雙手劍'], wpn_greatsword: ['雙手劍'], wpn_old_greatsword: ['雙手劍'],
     wpn_katana: ['單手劍','武士刀'], wpn_siruge: ['單手劍','武士刀'], wpn_golden_scepter: ['單手劍','武士刀'],   // 👑 黃金權杖：反擊＋居合（雙標籤·裝真盾→反擊、無盾→居合）
     wpn_dagger2: ['匕首'], wpn_dagger1: ['匕首'], wpn_11: ['匕首'], wpn_33: ['匕首'],
     wpn_longsword: ['單手劍'], wpn_9: ['單手劍'], wpn_scimitar: ['單手劍'], wpn_26: ['單手劍'], wpn_damascus: ['單手劍'],
@@ -661,6 +742,7 @@ const WEAPON_TAGS = {
     wpn_dual_spike:['雙刀'], wpn_official_blade:['單手劍'],   // 🏛️ 長老之室：尖刺雙刀(連擊)／武官之刃(反擊)
     wpn_emperor_blade:['雙手劍'], wpn_windblade_dagger:['匕首'], wpn_redshadow_dual:['雙刀'], wpn_beastking_claw:['鋼爪'],   // 🏛️ 長老之室傳說：真.冥皇執行劍(切割)／風刃短劍(出血)／紅影雙刀(連擊)／獸王鋼爪(連擊)；聖晶魔杖=魔杖(免tag)
     // 🔥 50級試煉擴充武器標註
+    wpn_steel_dagger:['匕首'], wpn_wanderer_dagger:['匕首'], wpn_shadow_dagger:['匕首'], wpn_jade_dagger:['匕首'],
     wpn_mithril_dagger:['匕首'], wpn_ori_dagger:['匕首'], wpn_crimson_spear:['矛'], wpn_demon_axe:['雙手鈍器'],
     wpn_frost_spear:['矛'], wpn_thunder_sword:['單手劍'],   // 🧊 酷寒之矛（矛→出血）／⚡ 雷雨之劍（單手劍→反擊）
     wpn_vengeance:['雙手劍'], wpn_blackflame_sword:['單手劍','武士刀'], wpn_hate_claw:['鋼爪'], wpn_demon_claw:['鋼爪'], wpn_death_finger:['鋼爪'],
@@ -727,7 +809,7 @@ function getWeaponTags(id){
 // ⚔️ 雙擊機率 comboRate：未明定者依武器標籤套預設（鋼爪 33% / 雙刀 25%）；個別武器可在 def 寫 comboRate 覆寫（底比斯歐西里斯雙刀30 / 死亡之指20 / 恨之鋼爪50 / 破壞雙刀·破壞鋼爪30）。日後新增 combo 武器自動取得預設機率。
 Object.keys(DB.items).forEach(function(id){ let d = DB.items[id]; if (d && d.eff === 'combo' && d.comboRate == null) { let tg = getWeaponTags(id); d.comboRate = tg.includes('鋼爪') ? 33 : (tg.includes('雙刀') ? 25 : 0); } });
 // 🗡️ 貫穿（ignHardSkin）批次標記（2026-06·用戶要求）：攻擊無視硬皮的額外物理減傷；一般＋經典皆生效（傷害公式旁路，非經典停用特效）。
-// 涵蓋：所有單手/雙手鈍器、所有鋼爪(死亡之指除外)、所有鎖鏈劍、所有魔杖(排除黃金權杖)＋指定 10 雙刀／7 具名劍／5 特定武器。日後新增同類(鈍器/鋼爪/鎖鏈劍/魔杖)自動取得。
+// 涵蓋：所有單手/雙手鈍器、所有鋼爪(死亡之指除外)、所有鎖鏈劍、所有魔杖(排除黃金權杖、惡魔魔杖)＋指定 10 雙刀／7 具名劍／5 特定武器。日後新增同類(鈍器/鋼爪/鎖鏈劍/魔杖)自動取得。
 (function(){
     Object.keys(DB.items).forEach(function(id){
         let d = DB.items[id]; if (!d || d.type !== 'wpn') return;
@@ -740,6 +822,7 @@ Object.keys(DB.items).forEach(function(id){ let d = DB.items[id]; if (d && d.eff
      'wpn_ori_dagger','wpn_damascus','wpn_blackflame_sword','wpn_kurt_sword','wpn_demon_sword','wpn_vander_sword','wpn_demonking_2hsword',
      'wpn_18','wpn_16','wpn_halberd','wpn_12','wpn_crimson_spear'
     ].forEach(function(id){ if (DB.items[id]) DB.items[id].ignHardSkin = true; });   // 指定雙刀/具名劍/特定武器
+    if (DB.items['wpn_demon_scythe']) delete DB.items['wpn_demon_scythe'].ignHardSkin;   // 惡魔魔杖保留改名前的效果，不因名稱含「杖」而新增貫穿。
     if (DB.items['wpn_death_finger']) delete DB.items['wpn_death_finger'].ignHardSkin;   // 鋼爪例外：死亡之指不加貫穿
     // 原型的指定 ID 與例外已處理完，最後同步固定遺物變體，避免漏掉指定劍／矛或誤加死亡之指。
     for (let id in DB.items) {
@@ -758,20 +841,60 @@ function weaponHasBleed(id){ let d = DB.items[id]; if (d && d.noBleed) return fa
 
 // ⚔️ 武器資料欄位補充說明：集中處理「戰鬥中實際生效、但一般特效列沒有對應項目」的機制。
 // 背包、裝備欄、圖鑑與潘朵拉市場 tooltip 共用，避免只在物品背景文字中含糊帶過。
+// 背包與圖鑑共用同一組命中條件，避免改動效果後兩處說明不一致。
+function itemInflictLabels(d) {
+    const out = [];
+    const when = d.relic ? '命中時' : '攻擊時';
+    if (d.procStatusSkill) {
+        const s = d.procStatusSkill;
+        out.push(`異常攻擊 ${s.rate || 0}%（${when}造成${DB.skills[s.skId]?.n || '異常狀態'}）`);
+    }
+    if (d.procStatus?.kind) {
+        const s = d.procStatus;
+        const status = (typeof STATUS_NAME !== 'undefined' && STATUS_NAME[s.kind]) || '異常狀態';
+        out.push(`異常攻擊 ${s.rate || 0}%（攻擊時使目標${status} ${s.dur || 6} 秒）`);
+    }
+    if (d.procPoison) {
+        const p = d.procPoison;
+        const perTick = d.noEnhance && p.dmg?.[1] === 1 ? `，每 ${p.tick || 3} 秒造成 ${p.dmg[0]} 點傷害` : '';
+        out.push(`中毒 ${p.rate || 2}%（${when}使目標中毒${perTick}，持續 ${p.dur || 15} 秒）`);
+    } else if (d.procPoisonRate) {
+        out.push(`中毒 ${d.procPoisonRate}%（攻擊時使目標中毒）`);
+    }
+    if (d.procInstakill) {
+        const p = d.procInstakill;
+        const type = p.hardOnly ? '硬皮' : p.tag === 'undead' ? '不死系' : '';
+        const conditions = ['命中非首領' + type + '目標'];
+        if (p.maxLv) conditions.push(`等級 ≤ ${p.maxLv}`);
+        if (p.hpBelow) conditions.push(`命中前 HP ≤ ${Math.round(p.hpBelow * 100)}%`);
+        if (p.hasteSec) conditions.push(`成功時攻速 +20% 持續 ${p.hasteSec} 秒`);
+        if (p.healPct) conditions.push(`成功時恢復目標最大 HP 的 ${Math.round(p.healPct * 100)}%`);
+        out.push(`即死 ${Math.round((p.p || 0) * 100)}%（${conditions.join('，')}）`);
+    }
+    return out;
+}
+
 function weaponPurposeLabels(d) {
     if (!d || d.type !== 'wpn') return [];
     const out = [];
+    if (d.jadeProc) out.push('發動：傑德普雷（命中時有 7% 機率移除目標所有毒狀態，立即造成剩餘毒傷總和 1.3 倍的實際傷害）');
     if (d.qigu) out.push('奇古獸攻擊（一般攻擊必定命中並視為魔法傷害，受MR減免；奇古獸精通時無視MR）');
-    if (d.qiguProc === 'phantom') out.push('幻影衝擊 1%＋每強化1%（造成基礎80～160的無屬性魔法傷害，不受MR減免）');
-    if (d.qiguProc === 'mindbreak') out.push('心靈破壞 1%＋每強化1%（以自身最大MP 5%為基礎魔法傷害，不消耗MP；奇古獸精通時無視MR）');
-    if (d.mpRPerEn) out.push(`MP自然恢復每強化+${d.mpRPerEn}`);
-    if (d.mdmgEnFrom7Max3) out.push('魔法傷害成長（+7起魔法傷害+1，之後每強化+1，最高+3）');
+    if (d.qiguProc === 'phantom') out.push('幻影衝擊 1%' + (d.noEnhance ? '' : '＋每強化1%') + '（造成基礎80～160的無屬性魔法傷害，不受MR減免）');
+    if (d.qiguProc === 'mindbreak') out.push('心靈破壞 1%' + (d.noEnhance ? '' : '＋每強化1%') + '（以自身最大MP 5%為基礎魔法傷害，不消耗MP；奇古獸精通時無視MR）');
+    if (d.mpRPerEn && !d.noEnhance) out.push(`MP自然恢復每強化+${d.mpRPerEn}`);
+    if (d.mdmgEnFrom7Max3 && !d.noEnhance) out.push('魔法傷害成長（+7起魔法傷害+1，之後每強化+1，最高+3）');
     if (d.equipHaste) out.push('裝備加速（常駐加速，與加速術／自我加速藥水不重疊）');
+    if (d.dragonSlayStrike) {
+        const s = d.dragonSlayStrike;
+        out.push(`滅龍的一擊 ${s.rate}%（一般攻擊時判定，落空仍可觸發。全體承受 ${s.dice}D（力量＋敏捷＋體質）＋${s.flat} 無視防禦物理傷害，對龍族 ×${s.dragonMult}）`);
+    }
     if (d.dragonStrike) out.push(`龍的一擊 ${d.dragonStrike}%（每次一般攻擊皆判定且不論命中；對全體造成3D力量+30固定物理傷害）`);
     if (d.procBurstPoison) {
         let p = d.procBurstPoison;
         out.push(`猛爆劇毒 ${p.rateBase == null ? 1 : p.rateBase}%＋每強化${p.ratePerEn == null ? 1 : p.ratePerEn}%（每秒100點真實傷害，持續5秒，最多1層）`);
     }
+    if (d.relicBaseId && d.hpOnHit) out.push(`命中造成傷害時恢復${d.hpOnHit} HP`);
+    if (d.relicBaseId && d.mpOnComboHit) out.push(`追擊命中時恢復${d.mpOnComboHit} MP`);
     if (d.hardWear) out.push(`碎甲（命中時額外削減${d.hardWear}點硬皮）`);
     if (d.strawCurse) out.push(`稻草詛咒 ${d.strawCurse.rate}%（命中時附加${d.strawCurse.stacks || 3}層；後續每次受攻擊消耗1層並追加80點水屬性固定魔法傷害）`);
     if (d.stunHitBonus) out.push(`衝擊之暈強化（暈眩命中率+${d.stunHitBonus}%）`);
@@ -822,17 +945,33 @@ function relicPurposeLabels(d) {
 
     if (d.auraDmg) out.push(`傷害光環（每${((d.auraDmg.interval || 10) / 10).toFixed(1)}秒對全體敵人造成${d.auraDmg.dmg}點傷害）`);
     if (d.thorns) out.push(`受擊反傷（反彈${d.thorns}點傷害）`);
-    if (d.dmgReflect) out.push(`傷害反射 ${d.dmgReflect}%（免疫該次一般攻擊並反射傷害）`);
+    if (d.immBlind) out.push('免疫目盲');
+    if (d.immSilence) out.push('免疫沉默');
+    if (d.immSlow) out.push('免疫緩速');
+    if (d.evadeRecovery) {
+        const w = d.evadeRecovery;
+        out.push(`迴避普攻時恢復 ${w.hp} HP、${w.mp} MP（冷卻 ${w.cdSec} 秒）`);
+    }
+    if (d.tidalRecovery) {
+        const t = d.tidalRecovery;
+        out.push(`受到直接傷害後仍存活且 HP ≤ ${t.threshold}% 時，恢復最大 HP 的 ${t.hpPct}%（冷卻 ${t.cdSec} 秒）`);
+    }
+    if (d.magicRefund) out.push(`受到直接魔法傷害時，恢復傷害量 ${d.magicRefund.pct}% 的 MP（每次最多 ${d.magicRefund.limit}）`);
+    if (d.procSkill2 && d.procSkill2.boostedRate) {
+        const p = d.procSkill2;
+        out.push(`${p.targetBelow ? '目標' : '自身'} HP ≤ ${p.targetBelow || p.selfBelow}% 時，${skillName(p.skId)}機率提高至 ${p.boostedRate}%`);
+    }
+    if (d.dmgReflect) out.push(`傷害反射 ${d.dmgReflect}%（免疫該次一般攻擊並反射傷害，同類只取最高機率）`);
     if (d.hurtExplode) out.push(`受擊爆裂（自己與全體敵人受到${d.hurtExplode}點火焰魔法傷害）`);
     if (d.hurtRapidfire) out.push('受擊反制（受到傷害時立即觸發一次連射；經典模式亦生效）');
     if (d.counterBarrierX2) out.push('反擊屏障強化（反擊傷害×2）');
-    if (d.crushDr) out.push(`重擊防護（受到重擊傷害-${d.crushDr}%）`);
-    if (d.physDrGated) out.push(`物理防護（一般攻擊傷害-${d.physDrGated}%，每3秒一次）`);
-    if (d.fireNullify) out.push('火焰化解（每10秒可免疫一次火屬性傷害）');
+    if (d.crushDr) out.push(`重擊防護（受到重擊傷害-${d.crushDr}%，合計上限 80%）`);
+    if (d.physDrGated) out.push(`物理防護（一般攻擊傷害-${d.physDrGated}%，合計上限 ${RELIC_PHYS_DR_CAP}%，共用 3 秒冷卻）`);
+    if (d.fireNullify) out.push('火焰化解（免疫一次火屬性傷害，同類共用 10 秒冷卻）');
     if (d.wearerEle === 'wind') out.push('風之化身（自身轉為風屬性；受到地屬性傷害增加、受到水屬性傷害減少）');
     else if (d.wearerEle) out.push(`${eleName(d.wearerEle)}之化身（自身轉為${eleName(d.wearerEle)}屬性，承受傷害套用屬性剋制）`);
-    if (d.necroBook) out.push('骷髏復生（造屍術改為不消耗MP；敵人被擊敗時自動召喚1隻骷髏，全隊場上最多6隻；已達上限時完全恢復HP最低的骷髏）');
-    if (d.killTeamHealPct) out.push(`亡者餽贈（擊殺敵人時，全體玩家、傭兵、召喚物、寵物與護衛恢復${d.killTeamHealPct}%最大HP）`);
+    if (d.necroBook) out.push('骷髏復生（造屍術不消耗 MP，需學會並啟用自動施放。擊敗非建築敵人時自動召喚1隻骷髏，全隊場上最多6隻；已達上限時完全恢復HP最低的骷髏）');
+    if (d.killTeamHealPct) out.push(`亡者餽贈（持有人存活且擊敗非建築敵人時，全體玩家、傭兵、召喚物、寵物與護衛恢復${d.killTeamHealPct}%最大HP）`);
     if (d.stealth) out.push('常駐隱身（不主動吸引一般怪物）');
 
     if (d.fullHpMult) out.push(`滿血狙擊（對滿血敵人一般攻擊傷害×${d.fullHpMult}）`);
@@ -841,7 +980,7 @@ function relicPurposeLabels(d) {
     if (d.lowHpPotionX2) out.push('瀕危急救（低HP時藥水恢復量×2）');
     if (d.lowMpRegenBonus) out.push(`魔力枯竭回復（MP低於15%時，MP自然恢復+${d.lowMpRegenBonus}）`);
     if (d.groupHealMult) out.push(`團體治癒強化（體力回復術、生命的祝福恢復量×${d.groupHealMult}）`);
-    if (d.onDmgHeal) out.push(`受擊自癒（每${d.onDmgHealCd || 5}秒自動施放${skillName(d.onDmgHeal)}）`);
+    if (d.onDmgHeal) out.push(`受擊自癒（受傷時施放${skillName(d.onDmgHeal)}，冷卻 ${d.onDmgHealCd || 5} 秒。同類取高階，同階取較短冷卻）`);
     if (d.poisonHealMult) out.push(`毒素轉生（受到毒性持續傷害時，改為恢復其${pctText(d.poisonHealMult)}的HP）`);
     if (d.poisonMult) out.push(`劇毒增幅（附加劇毒傷害×${d.poisonMult}）`);
 
@@ -854,14 +993,14 @@ function relicPurposeLabels(d) {
     if (d.heavyBonusDmg) out.push(`重擊時額外傷害+${d.heavyBonusDmg}`);
     if (d.iaiCrit) out.push('居合必定爆擊');
     if (d.procPoisonPct) out.push(`附毒（一般攻擊命中附加每秒該次傷害${d.procPoisonPct.pct || 50}%的中毒，最多1層，持續${d.procPoisonPct.dur || 6}秒）`);
-    if (d.statusHealHp) out.push(`受到異常狀態影響時，恢復${d.statusHealHp}HP`);
-    if (d.dotMpRefund) out.push(`持續傷害回魔（因中毒、灼燒、燙傷或出血損失HP時，恢復損失量${d.dotMpRefund}%的MP）`);
+    if (d.statusHealHp) out.push(`新受到異常狀態時恢復 ${d.statusHealHp} HP（同類相加，刷新不觸發）`);
+    if (d.dotMpRefund) out.push(`持續傷害回魔（因中毒、灼燒、燙傷或出血損失HP時，恢復損失量${d.dotMpRefund}%的MP，同類只取最高比例）`);
     if (d.potionBonus && !d.doll) out.push(`治癒藥水恢復量+${d.potionBonus}%`);
     if (d.missGrazeRate) out.push(`擦傷補正（未命中時${d.missGrazeRate}%改判為擦傷，造成${d.grazeDmgPct || 50}%傷害且不會爆擊）`);
     if (d.hitEchoMagic) out.push(`元素爆破 ${d.hitEchoMagic.rate}%（命中後追加等同本次一般攻擊傷害的${eleName(d.hitEchoMagic.ele)}屬性魔法傷害）`);
     if (d.onHitWet) out.push('潮濕（命中後持續10秒；下一次風屬性傷害×2並解除）');
     if (d.onHitCastSkill) out.push(`命中施法（每${d.onHitCastSkill.cdSec || 5}秒觸發${skillName(d.onHitCastSkill.skId)}）`);
-    if (d.onHitEleVuln) out.push(`元素弱點（命中使目標受到的${eleName(d.onHitEleVuln)}屬性傷害提高）`);
+    if (d.onHitEleVuln) out.push(`元素弱點（命中後 3 秒內，目標受到的${eleName(d.onHitEleVuln)}屬性武器傷害提高 30%）`);
     if (d.windSpellProcRate) out.push(`風魔法共振 ${d.windSpellProcRate}%（主動施放風屬性傷害魔法時追加龍捲風）`);
     if (d.hasteStrike) out.push('加速突擊（加速時命中與傷害+30；命中後失去加速）');
     if (d.selfBreakProc) out.push(`易碎爆發（3%造成1.5倍傷害，但自身傷害降低${d.selfBreakProc.dur || 5}秒）`);
@@ -964,7 +1103,8 @@ function dedupeGeneratedTooltipEffects(effects, d, options) {
         if (d.potionBonus && label.startsWith('治癒藥水恢復量+')) return false;
         if (d.abnormalResist && label.startsWith('異常狀態抵抗+')) return false;
         if (d.immParalyze && label === '免疫麻痺') return false;
-        if (d.immBurn && label === '免疫燃燒') return false;
+        if (d.immBurn && label === '免疫灼燒') return false;
+        if (d.immSlow && label === '免疫緩速') return false;
         if (d.immFreeze && label === '免疫冰凍') return false;
         if (d.resNone && (d.type === 'arm' || d.type === 'acc') && label.startsWith('無屬性魔法抗性+')) return false;
         return true;
@@ -1014,7 +1154,7 @@ function buildItemDescHTML(item) {
         if(d.eff === 'mp_drain' || d.mpOnHit) {
             let en = capEn(item.en, d);
             let mpGain = mpOnHitAmount(d, en);   // 💧 單一真相 mpOnHitAmount（js/03）：固定量(mpOnHitAmt) → 基底(mpOnHitBase)＋突破安定值加成
-            let _grow = (d.mpOnHitAmt == null) ? '（+7 起每強化 +1）' : '';   // 🏺 固定恢復量者（邪惡蜥蜴的眼瞳 +6）不隨強化成長→不顯示成長註記
+            let _grow = (!d.noEnhance && d.mpOnHitAmt == null) ? '（+7 起每強化 +1）' : '';   // 🏺 固定恢復量者（邪惡蜥蜴的眼瞳 +6）不隨強化成長→不顯示成長註記
             desc += `<br><span class="text-sky-300">命中時恢復 ${mpGain} 點 MP${_grow}。</span>`;
         }
         if(d.mpROverSafe) {
@@ -1033,7 +1173,7 @@ function buildItemDescHTML(item) {
     }
     if(d.type === 'arm' || d.type === 'acc') {
         // 順便修復防禦為 0 (例如 T恤) 時不顯示的問題
-        if(d.ac !== undefined) desc += `<br><span class="text-blue-300">防禦(AC): ${d.ac >= 0 ? '-' + d.ac : '+' + (-d.ac)}</span>`;   // 🩹 v3.1.76 負值 ac（曼波帽子 -1＝防禦變弱·確認為刻意設計）：原字串前綴寫死「-」會顯示成「--1」→ 負值改顯示 +N
+        if(d.ac !== undefined) desc += `<br><span class="text-blue-300">防禦(AC): ${d.ac === 0 ? '0' : formatBonus(-d.ac)}</span>`;   // 🩹 v3.1.76 負值 ac（曼波帽子 -1＝防禦變弱·確認為刻意設計）：原字串前綴寫死「-」會顯示成「--1」→ 負值改顯示 +N
         let isRanged = (d.ranged === true);
         let hitLabel = isRanged ? "遠距離命中" : "近距離命中";
         let dmgLabel = isRanged ? "遠距離傷害" : "近距離傷害";
@@ -1055,7 +1195,7 @@ function buildItemDescHTML(item) {
             let _pd = (d.petDmg || 0) + en, _ph = (d.petHit || 0) + en, _parts = [];
             if(_pd > 0) _parts.push('額外傷害 +' + _pd);
             if(_ph > 0) _parts.push('額外命中 +' + _ph);
-            if(_parts.length) desc += `<br><span class="text-amber-300">裝備的寵物${_parts.join('、')}（每強化 +1，上限 +5）。</span>`;
+            if(_parts.length) desc += `<br><span class="text-amber-300">裝備的寵物${_parts.join('、')}${d.noEnhance ? '' : '（每強化 +1，上限 +5）'}。</span>`;
         }
         // 🛡️ v3.2.37 寵物防具：依強化等級(+N，上限+5)動態顯示該寵物加成（每強化+1 → 防禦再-1）
         if(d.petAc || d.petMr || d.petInt || d.petWis) {
@@ -1065,7 +1205,7 @@ function buildItemDescHTML(item) {
             if(d.petMr) _parts.push('魔法防禦 +' + d.petMr);
             if(d.petInt) _parts.push('智力 +' + d.petInt + '（技能傷害 +' + d.petInt + '）');
             if(d.petWis) _parts.push('精神 +' + d.petWis + '（MP上限 +' + (d.petWis * 5) + '·MP恢復 +' + d.petWis + '）');
-            if(_parts.length) desc += `<br><span class="text-amber-300">裝備的寵物${_parts.join('、')}（每強化 防禦再 -1，上限 +5）。</span>`;
+            if(_parts.length) desc += `<br><span class="text-amber-300">裝備的寵物${_parts.join('、')}${d.noEnhance ? '' : '（每強化 防禦再 -1，上限 +5）'}。</span>`;
         }
         // 🛡️ 臂甲：依強化值動態顯示門檻特效現值＋每強化HP（🏺 遺物臂甲 noEnhance：跳過強化相關文字，特效寫在 d:）
         if(d.armguard && !d.noEnhance) {
@@ -1118,17 +1258,7 @@ function buildItemDescHTML(item) {
         if (d.procPoisonPct) _eff.push(`附毒（命中附加每秒該次傷害${d.procPoisonPct.pct || 50}%的中毒，最多1層，持續${d.procPoisonPct.dur || 6}秒）`);   // 🌅 毒鵺的黑尾
         if (d.iaiCrit) _eff.push('居合必定爆擊');   // 🌅 鐮鼬的尾刃
         if (d.heavyBonusDmg) _eff.push(`重擊時額外傷害+${d.heavyBonusDmg}`);   // 🌅 牛鬼的斷角
-        if (d.procStatusSkill) {
-            let _statusName = (DB.skills[d.procStatusSkill.skId] && DB.skills[d.procStatusSkill.skId].n) || '異常狀態';
-            _eff.push(`異常攻擊 ${d.procStatusSkill.rate || 0}%（命中時造成${_statusName}）`);
-        }
-        if (d.procStatus && d.procStatus.kind) _eff.push(`異常攻擊 ${d.procStatus.rate || 0}%（攻擊時使目標${(typeof STATUS_NAME !== 'undefined' && STATUS_NAME[d.procStatus.kind]) || '異常狀態'} ${d.procStatus.dur || 6} 秒）`);   // 🕸️ v3.7.75 深紅之弩：束縛
-        if (d.procPoison)            _eff.push(`中毒 ${d.procPoison.rate || 0}%（命中時使目標中毒${d.procPoison.dur ? `，持續${d.procPoison.dur}秒` : ''}）`);
-        else if (d.procPoisonRate)   _eff.push(`中毒 ${d.procPoisonRate}%（命中時使目標中毒）`);
-        if (d.procInstakill) {
-            let _ik = d.procInstakill, _ikCond = _ik.tag === 'undead' ? '不死系' : (_ik.hpBelow ? `HP低於${Math.round(_ik.hpBelow * 100)}%` : '非首領');
-            _eff.push(`即死 ${Math.round((_ik.p || 0) * 100)}%（命中${_ikCond}目標時發動）`);
-        }
+        _eff.push(...itemInflictLabels(d));
         if (d.procBonusDmg)          _eff.push(`額外傷害 ${d.procBonusDmg.rate}%（攻擊時追加${d.procBonusDmg.dmg}點傷害）`);
         if (d.procDmgReduce)         _eff.push(`傷害減免 ${d.procDmgReduce.rate}%（受傷時減少${d.procDmgReduce.amount}點傷害）`);
         if (d.allLures)              _eff.push('視為持有全部誘捕狀態');
@@ -1160,7 +1290,10 @@ function buildItemDescHTML(item) {
         if (d.silencedBonusDmg)      _eff.push(`沉默專攻（攻擊沉默目標額外傷害+${d.silencedBonusDmg}）`);
         if (d.poisonedBonusDmg)      _eff.push(`中毒專攻（攻擊中毒目標額外傷害+${d.poisonedBonusDmg}）`);
         if (d.slowedBonusDmg)        _eff.push(`緩速專攻（攻擊緩速目標額外傷害+${d.slowedBonusDmg}）`);
-        if (d.immParalyzeBonusDmg)   _eff.push(`強韌專攻（攻擊免疫麻痺目標額外傷害+${d.immParalyzeBonusDmg}）`);
+        if (d.immParalyzeBonusDmg)   _eff.push(`強韌專攻（攻擊頭目、免疫麻痺或暈眩的目標時額外傷害+${d.immParalyzeBonusDmg}）`);
+        if (darkDualDaggerLearned(player) && isOneHandDagger(item.id)) {
+            _eff.push(`雙匕首（兩手各持一把匕首時，副手有 ${dualDaggerRate(player)}% 機率同時攻擊）`);
+        }
         if (typeof weaponHasBleed === 'function' && weaponHasBleed(item.id)) _eff.push('出血（命中疊加8秒流血，每秒造成該次傷害20%）');
         if (typeof getWeaponTags === 'function' && getWeaponTags(item.id).includes('單手劍')) _eff.push('反擊（受一般攻擊命中時50%反擊；格檔時必定）');
         if (typeof getWeaponTags === 'function' && getWeaponTags(item.id).includes('武士刀')) _eff.push('居合（無盾且迴避／敵人未命中時50%反擊）');
@@ -1173,6 +1306,18 @@ function buildItemDescHTML(item) {
         _eff = dedupeGeneratedTooltipEffects([...new Set(_eff)], d, { main:true });
         _eff = filterClassicEffLabels(_eff, d);   // 🎮 經典模式：移除已停用特效字樣（classicOk 物品不過濾）
         if (_eff.length) desc += `<br><span class="text-rose-300 font-bold">特效：${_eff.join(' / ')}</span>`;
+        if (d.relic && player && player.d) {
+            const worn = player.d;
+            const stack = [];
+            if (d.physDrGated && worn.physDrGated) stack.push(`主角目前普攻防護 ${worn.physDrGated}% ／ ${RELIC_PHYS_DR_CAP}%`);
+            if (d.dmgReflect && worn.dmgReflectSource && worn.dmgReflectSource !== d.n)
+                stack.push(`主角目前反射 ${worn.dmgReflect}%（${worn.dmgReflectSource}）`);
+            if (d.dotMpRefund && worn.dotMpRefundSource && worn.dotMpRefundSource !== d.n)
+                stack.push(`主角目前持續傷害回魔 ${worn.dotMpRefund}%（${worn.dotMpRefundSource}）`);
+            if (d.onDmgHeal && worn.onDmgHealName && worn.onDmgHealName !== d.n)
+                stack.push(`主角目前自癒來自${worn.onDmgHealName}（冷卻 ${worn.onDmgHealCd} 秒）`);
+            if (stack.length) desc += '<br><span class="text-sky-300">' + stack.join('<br>') + '</span>';
+        }
     }
     // 👆
 
@@ -1327,6 +1472,7 @@ function openModal(item, isEq, slot) {
     let desc = buildItemDescHTML(item);
     let _modalEquipItem = d.type === 'wpn' || d.type === 'arm' || d.type === 'acc';
     let _modalCanEquip = !_modalEquipItem || checkCanEquip(item);
+    const chooseDaggerHand = !isEq && _modalCanEquip && d.type === 'wpn' && dualDaggerOffhandOk() && isOneHandDagger(item.id);
     if (!isEq && _modalEquipItem && !_modalCanEquip) desc += `<br><span class="text-red-400 font-bold">無法裝備${d.reqAvatar ? `：僅限${d.reqAvatar}` : ''}</span>`;
     
     let sellPrice = getSellPrice(item);
@@ -1355,7 +1501,11 @@ function openModal(item, isEq, slot) {
             act += `<button class="col-span-2 w-full btn border-green-700 bg-emerald-800 hover:bg-emerald-700 text-green-100 py-3 text-lg font-bold" onclick="useItem('${item.uid}')">使用卷軸</button>`;
         }
         if(d.type === 'wpn' || d.type === 'arm' || d.type === 'acc') {
-            if (_modalCanEquip) act += `<button class="col-span-2 w-full btn border-blue-700 bg-blue-900 hover:bg-blue-800 text-blue-200 py-3 text-lg font-bold" onclick="equipItem(${JSON.stringify(item).replace(/"/g, '&quot;')})">裝備</button>`;
+            if (chooseDaggerHand) {
+                const daggerItem = JSON.stringify(item).replace(/"/g, '&quot;');
+                act += `<button class="btn border-blue-700 bg-blue-900 hover:bg-blue-800 text-blue-200 py-3 font-bold" onclick="equipItem(${daggerItem}, false, 'wpn')">裝備主手</button>
+                        <button class="btn border-blue-700 bg-blue-900 hover:bg-blue-800 text-blue-200 py-3 font-bold" onclick="equipItem(${daggerItem}, false, 'offwpn')">裝備副手</button>`;
+            } else if (_modalCanEquip) act += `<button class="col-span-2 w-full btn border-blue-700 bg-blue-900 hover:bg-blue-800 text-blue-200 py-3 text-lg font-bold" onclick="equipItem(${JSON.stringify(item).replace(/"/g, '&quot;')})">裝備</button>`;
             else act += `<button class="col-span-2 w-full btn border-red-900 bg-red-950 text-red-400 py-3 text-lg font-bold cursor-not-allowed" disabled>無法裝備${d.reqAvatar ? `・僅限${d.reqAvatar}` : ''}</button>`;
         }
         
@@ -1389,6 +1539,8 @@ function openModal(item, isEq, slot) {
         const SLOT_LABEL = { wpn:'武器', offwpn:'副手武器', helm:'頭盔', armor:'盔甲', shin:'脛甲', shield:'副手', cloak:'斗篷', tshirt:'內衣', gloves:'手套', boots:'鞋子', ring1:'戒指 1', ring2:'戒指 2', ring3:'戒指 3', ring4:'戒指 4', amulet:'項鍊', ear1:'耳環 1', ear2:'耳環 2', belt:'腰帶' };   // 🦴 v3.2.37 寵物裝備欄移除（改為每隻寵物於包武保管個別裝備）
         if(!isEq && !d.isArrow && d.slot !== 'petwpn' && d.slot !== 'petarm' && (d.type === 'wpn' || d.type === 'arm' || d.type === 'acc')) {   // 🦴 v3.2.42 稽核修：寵物武器/防具非玩家可穿→不顯示「目前裝備中」比較卡（原顯示 petwpn 原字誤導可穿）
             let slots = (d.type === 'wpn') ? ['wpn'] : (d.slot === 'ring' ? ['ring1','ring2','ring3','ring4'] : (d.slot === 'ear' ? ['ear1','ear2'] : [d.slot]));
+            if (chooseDaggerHand) slots.push(player.eq.shield ? 'shield' : 'offwpn');
+            if (d.slot === 'shield' && player.eq.offwpn) slots = ['offwpn'];
             let cards = slots.map(sl => {
                 let eq = player.eq[sl];
                 let label = SLOT_LABEL[sl] || sl;
@@ -1635,7 +1787,7 @@ function _qeEligibleItems(type) {
 }
 
 // 模擬單一件裝備從 startEn 強化到 goal：每階消耗對應卷軸，安定值前必成功、安定值起依機率，失敗即爆裝。
-// scrollStacks 為 {scrollId:{cnt}} 的可變計數器（多件共用同一池），回傳 {en, destroyed, used}
+// scrollStacks 為 {scrollId:{cnt}} 的可變計數器（多件共用同一池），回傳 {en, destroyed, used, scrollId}
 function _quickEnhanceUnit(d, startEn, goal, scrollStacks, useBless) {
     let en = startEn, used = 0, destroyed = false;
     let safe = d.safe || 0;
@@ -1655,7 +1807,7 @@ function _quickEnhanceUnit(d, startEn, goal, scrollStacks, useBless) {
         let add = bless ? blessEnhanceGain(en) : 1;   // 🌟 祝福卷：+2 以下 +1~+3、+3~+5 +1~+2、+6 起 +1；一般卷 +1
         en = Math.min(cap, en + add);   // 跳級不超過淬鍊上限
     }
-    return { en, destroyed, used };
+    return { en, destroyed, used, scrollId };
 }
 
 function buildQuickEnhanceHeader(type) {
@@ -1707,7 +1859,7 @@ function runQuickEnhance(type) {
         scrollStacks[sid] = { cnt: it ? (it.cnt || 0) : 0 };
     });
 
-    let reached = 0, destroyed = 0, partial = 0, skipped = 0, usedTotal = 0;
+    let reached = 0, destroyed = 0, partial = 0, skipped = 0, usedByScroll = Object.create(null);
     let removeUids = new Set();
     let survivors = [];
 
@@ -1718,9 +1870,9 @@ function runQuickEnhance(type) {
         for (let u = 0; u < cnt; u++) {
             if ((entry.en || 0) >= Math.min(goal, enhanceCap(d))) { skipped++; survivors.push({ ...entry, cnt: 1, uid: uid() }); continue; }   // 已達/超過目標（或已達淬鍊上限）：原樣保留
             let r = _quickEnhanceUnit(d, entry.en || 0, goal, scrollStacks, st.useBless);   // 🌟 st.useBless＝使用祝福卷（強化成敗為即時擲骰）
-            usedTotal += r.used;
+            if (r.used) usedByScroll[r.scrollId] = (usedByScroll[r.scrollId] || 0) + r.used;
             if (r.destroyed) { destroyed++; continue; }   // 爆裝：不保留
-            if (r.en >= goal) reached++; else partial++;  // 抵達 or 卷軸不足停在中途
+            if (r.en >= Math.min(goal, enhanceCap(d))) reached++; else partial++;  // 抵達 or 卷軸不足停在中途
             survivors.push({ ...entry, cnt: 1, uid: uid(), en: r.en, lock: false });
         }
     });
@@ -1731,14 +1883,15 @@ function runQuickEnhance(type) {
         let it = player.inv.find(i => i.id === sid);
         if (it) { it.cnt = scrollStacks[sid].cnt; if (it.cnt <= 0) player.inv = player.inv.filter(x => x.uid !== it.uid); }
     });
-    survivors.forEach(s => { let ex = player.inv.find(x => sameItemSig(x, s)); if (ex) ex.cnt = (ex.cnt || 1) + 1; else player.inv.push(s); });
+    survivors.forEach(s => invAddOrStack(s));
 
     st.active = false; st.sel = {};
     let parts = [`成功 ${reached} 件`];
     if (partial) parts.push(`卷軸不足停 ${partial} 件`);
     if (skipped) parts.push(`已達標 ${skipped} 件`);
     parts.push(`<span class="text-red-400">爆裝 ${destroyed} 件</span>`);
-    logSys(`<span class="text-blue-300 font-bold">快速強化完成（目標 +${goal}${st.useBless ? '·祝福卷' : ''}）：</span>${parts.join('、')}，消耗 ${usedTotal} 張${st.useBless ? '祝福' : ''}卷軸。`);
+    const spent = Object.entries(usedByScroll).map(([id,n]) => (DB.items[id]?.n || id) + ' × ' + n).join('、');
+    logSys('<span class="text-blue-300 font-bold">快速強化完成（目標 +' + goal + '，以各件上限為準）</span> ' + parts.join('、') + '。' + (spent ? '消耗 ' + spent + '。' : '未消耗卷軸。'));
     calcStats();
     renderTabs(true);
     saveGame();
@@ -2053,7 +2206,18 @@ let _craftEquipNeedCache=null;
 function _craftEquipNeeds(){
     if(_craftEquipNeedCache)return _craftEquipNeedCache;
     let out={};
-    let add=rec=>{let mats=(rec&&((rec.req)||(rec.mats)))||[];if(rec&&rec.src)mats=mats.concat([{id:rec.src,cnt:1}]);mats.forEach(m=>{let id=m.id||m[0],n=Number(m.n||m.cnt||m[1]||0),d=DB.items[id];if(id&&n>0&&_asEquipType(d))out[id]=Math.max(out[id]||0,n);});};
+    const add = rec => {
+        if (!rec) return;
+        let mats = rec.req || rec.mats || [];
+        if (rec.src) mats = mats.concat([{ id: rec.src, cnt: 1 }]);
+        for (const m of mats) {
+            const id = m.id || m[0], n = Number(m.n || m.cnt || m[1] || 0);
+            if (!id || !(n > 0) || !_asEquipType(DB.items[id])) continue;
+            // 指定強化值的製作素材單獨保留，避免未強化品先用掉 +4 的保留額度。
+            const key = m.en == null ? id : id + '@' + m.en;
+            out[key] = Math.max(out[key] || 0, n);
+        }
+    };
     try{if(typeof CRAFT_RECIPES!=='undefined')Object.values(CRAFT_RECIPES).flat().forEach(add);}catch(e){}
     try{if(typeof DEMONKING_RECIPES!=='undefined')DEMONKING_RECIPES.forEach(add);}catch(e){}
     try{if(typeof LUMIEL_RECIPES!=='undefined')LUMIEL_RECIPES.forEach(add);}catch(e){}
@@ -2083,7 +2247,14 @@ function _autoSellDecision(i, ruleSnapshot, craftRemain) {   // 🔧 v2.6.77 rul
     let et = _asEquipType(d);
     if (et) {
         let protectedQty=0;   // 🔧 v2.6.91 功能3/4：製作素材裝備保留額度（保留可製作 N 次的數量·多餘才依規則賣）
-        if(craftRemain&&craftRemain[i.id]>0){protectedQty=Math.min(Number(i.cnt)||1,craftRemain[i.id]);craftRemain[i.id]-=protectedQty;}
+        if (craftRemain) {
+            const exact = i.id + '@' + (i.en || 0);
+            const key = craftRemain[exact] > 0 ? exact : i.id;
+            if (craftRemain[key] > 0) {
+                protectedQty = Math.min(Number(i.cnt) || 1, craftRemain[key]);
+                craftRemain[key] -= protectedQty;
+            }
+        }
         let er = r.equip[et];
         if (!er || !er.on || (i.en || 0) > Number(er.max || 0)) return { sell:false };
         if ((r.protectBless && i.bless) || (r.protectAnc && i.anc) || (r.protectAttr && i.attr) || (r.protectSet && i.seteff) || (r.protectLegend && d.legend)) return { sell:false };   // 🔧 v2.6.77 保護傳說裝備
@@ -2203,7 +2374,7 @@ function toggleLock(uid) {
             let host = player.inv.find(i => i !== item && !i.gw && (item.lock || !i.lock) && sameItemSig(i, item));
             if (host) {
                 host.cnt = (host.cnt || 1) + (item.cnt || 1);
-                if (item.lock) { host.lock = true; host.junk = false; }   // 保護狀態只會擴散、不會遺失
+                mergeInventoryProtection(host, item);
                 player.inv.splice(player.inv.indexOf(item), 1);
                 item = host;
             }

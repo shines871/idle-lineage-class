@@ -211,7 +211,7 @@ const SHOP_LISTS = {
     npc_evert: ['new_item_189','new_item_188','new_item_187'],
     npc_wino: ['wpn_shortsword','wpn_9','wpn_scimitar','wpn_37','wpn_invader','wpn_longsword','wpn_damascus','wpn_silversword','wpn_2hsword','wpn_katana','wpn_10','wpn_13','wpn_1','wpn_battleaxe','wpn_19','wpn_38','wpn_20','wpn_silveraxe','wpn_witchwand','wpn_18','wpn_giantaxe','wpn_28','wpn_14','wpn_6','wpn_3','wpn_17','wpn_15','wpn_7','wpn_21','wpn_16','wpn_halberd','wpn_12'],
     npc_skvati: ['potion_heal','potion_strong','potion_ult','potion_blue','potion_haste','scroll_poly','scroll_magicbarrier','scroll_teleport','scroll_revive','wpn_5','wpn_22','candle','wpn_claw_bronze','wpn_claw_steel','wpn_claw_shadow','wpn_claw_damascus','wpn_dual_bronze','wpn_dual_steel','wpn_dual_shadow','wpn_dual_damascus'],
-    npc_saedia: ['bk_dark_str','bk_dark_mrup','bk_dark_stealth','bk_dark_poison','bk_dark_refine','bk_dark_dex','bk_dark_poisonres','bk_dark_burn','bk_dark_walkhaste'],
+    npc_saedia: ['bk_dark_dualdagger','bk_dark_str','bk_dark_mrup','bk_dark_stealth','bk_dark_poison','bk_dark_refine','bk_dark_dex','bk_dark_poisonres','bk_dark_burn','bk_dark_walkhaste'],
     npc_sphere: ['mem_confuse','mem_mirror','mem_crush','mem_ogre','mem_focus','mem_skullbreak','mem_lich','mem_endure'],   // 🔮 史菲爾只販賣這 8 種記憶水晶；其餘水晶改由掉落/製作/兌換取得（日光術改由吉蘭購得）
     npc_sempal: ['bk_dragon_guardbreak','bk_dragon_slaughter','bk_dragon_flameslash','bk_dragon_terror'],   // 🐉 森帕爾：4 種龍騎士書板（消滅者鎖鏈劍改為潘朵拉/普洛凱爾試煉取得）
     default: ['potion_heal','potion_strong','potion_ult','potion_blue','potion_haste','potion_brave','new_item_140','new_item_139','scroll_poly','scroll_magicbarrier','scroll_teleport','scroll_revive','wpn_5','wpn_22','candle']   // 🚫 v3.2.17 哨子/肉已隨舊項圈系統移除
@@ -1396,41 +1396,20 @@ function startGame() {
         if(el) el.checked = false;   // 這 7 項維持「新角色一律關閉」（set-auto-buy-arrow 的 HTML 預設為勾選，但新角色刻意不開）
     });
 
-    // 依據不同職業配發專屬起始道具
+    // 發放時保留原本的道具順序，延後刷新分頁，避免先畫出尚未穿裝的背包。
+    const starterWeapon = ({
+        elf: 'wpn_shortbow', illusion: 'wpn_10', dragon: 'wpn_10', warrior: 'wpn_1'
+    })[player.cls] || 'wpn_11';
+    const starterArmor = player.cls === 'elf' ? 'arm_74' : 'amr_jacket';
+    const giveStarter = (id, count = 1) => gainItem(id, count, true, true, false, true);
+    giveStarter(starterWeapon);
+    giveStarter(starterArmor);
     if (player.cls === 'elf') {
-        gainItem('wpn_shortbow', 1, true, true);  // 短弓
-        gainItem('arm_74', 1, true, true);        // 木製的夾克
-        gainItem('wpn_5', 1000, true, true);      // 箭 x 1000
-        gainItem('wpn_11', 1, true, true);        // 匕首 (放背包)
-        gainItem('potion_heal', 100, true, true); // 紅色藥水 x 100
-    } else if (player.cls === 'dark') {
-        gainItem('wpn_11', 1, true, true);        // 🔧 匕首（黑暗妖精起始武器，非歐西斯匕首）
-        gainItem('amr_jacket', 1, true, true);    // 皮夾克
-        gainItem('potion_heal', 100, true, true); // 紅色藥水 x 100
-    } else if (player.cls === 'illusion') {
-        gainItem('wpn_10', 1, true, true);        // 🔧 木棒（幻術士起始武器）
-        gainItem('amr_jacket', 1, true, true);    // 皮夾克
-        gainItem('potion_heal', 100, true, true); // 紅色藥水 x 100
-    } else if (player.cls === 'dragon') {
-        gainItem('wpn_10', 1, true, true);        // 🐉 木棒（龍騎士起始武器）
-        gainItem('amr_jacket', 1, true, true);    // 皮夾克
-        gainItem('potion_heal', 100, true, true); // 治癒藥水 x 100
-    } else if (player.cls === 'warrior') {
-        gainItem('wpn_1', 1, true, true);         // ⚔️ 斧（戰士起始武器）
-        gainItem('amr_jacket', 1, true, true);    // 皮夾克
-        gainItem('potion_heal', 100, true, true); // 治癒藥水 x 100
-    } else if (player.cls === 'royal') {
-        gainItem('wpn_11', 1, true, true);        // 👑 匕首（王族起始武器）
-        gainItem('amr_jacket', 1, true, true);    // 皮夾克
-        gainItem('potion_heal', 100, true, true); // 治癒藥水 x 100
-    } else {
-        gainItem('wpn_11', 1, true, true);        // 匕首（騎士、法師起始武器）
-        gainItem('amr_jacket', 1, true, true);    // 皮夾克
-        gainItem('potion_heal', 100, true, true); // 紅色藥水 x 100
-        if(player.cls === 'mage') {
-            gainItem('bk_lightarrow', 1, true, true); // 光箭魔法書
-        }
+        giveStarter('wpn_5', 1000);
+        giveStarter('wpn_11');
     }
+    giveStarter('potion_heal', 100);
+    if (player.cls === 'mage') giveStarter('bk_lightarrow');
     if (typeof loadSharedCollections === 'function') loadSharedCollections();   // 🎴🗡️🧰 創角：載入同模式共用收集圖鑑（新角色即承接同模式既有收集）
     if (typeof ensureCardBook === 'function') ensureCardBook();   // 🎴 怪物收集冊改由「收藏」面板開啟（移除道具欄本體）
     if (typeof ensureEquipBook === 'function') ensureEquipBook();   // 🗡️ 裝備收集冊改由「收藏」面板開啟＋登錄起始裝備
@@ -1440,30 +1419,9 @@ function startGame() {
     calcStats();
     player.hp = player.mhp; player.mp = player.mmp;
     
-    // 依據不同職業自動穿上對應裝備
-    if (player.cls === 'elf') {
-        equipItem(player.inv.find(i=>i.id==='wpn_shortbow'));
-        equipItem(player.inv.find(i=>i.id==='arm_74'));
-    } else if (player.cls === 'dark') {
-        equipItem(player.inv.find(i=>i.id==='wpn_11'));        // 🔧 匕首
-        equipItem(player.inv.find(i=>i.id==='amr_jacket'));
-    } else if (player.cls === 'illusion') {
-        equipItem(player.inv.find(i=>i.id==='wpn_10'));        // 🔧 木棒
-        equipItem(player.inv.find(i=>i.id==='amr_jacket'));
-    } else if (player.cls === 'dragon') {
-        equipItem(player.inv.find(i=>i.id==='wpn_10'));        // 🐉 木棒
-        equipItem(player.inv.find(i=>i.id==='amr_jacket'));
-    } else if (player.cls === 'warrior') {
-        equipItem(player.inv.find(i=>i.id==='wpn_1'));         // ⚔️ 斧
-        equipItem(player.inv.find(i=>i.id==='amr_jacket'));
-    } else if (player.cls === 'royal') {
-        equipItem(player.inv.find(i=>i.id==='wpn_11'));        // 👑 匕首
-        equipItem(player.inv.find(i=>i.id==='amr_jacket'));
-    } else {
-        equipItem(player.inv.find(i=>i.id==='wpn_11'));        // 匕首（騎士、法師）
-        equipItem(player.inv.find(i=>i.id==='amr_jacket'));
-    }
-    
+    equipItem(player.inv.find(i => i.id === starterWeapon), true);
+    equipItem(player.inv.find(i => i.id === starterArmor), true);
+    renderTabs(true);
     updateClassPotionRows();
     renderSkillSelects();
     
@@ -1558,6 +1516,7 @@ function saveStateJson() {
     // the save, which becomes noticeably expensive for large inventories and companion data.
     // 戰鬥暫存僅從存檔副本排除；存檔成功或失敗都不改動當前仇恨、嘲諷、召喚與護衛。
     let savedPlayer = { ...player };
+    delete savedPlayer.infernoKills;   // 未完成的煉獄討伐只保留到本次遊戲結束。
     if (player.summonsV2 && player.summonsV2.length) savedPlayer.summonsV2 = [];
     if (player.guardsV2 && player.guardsV2.length) savedPlayer.guardsV2 = [];
     let savedMap = { ...mapState, mobs: ((mapState && mapState.mobs) || []).map(m => {
@@ -1790,7 +1749,7 @@ function consolidateInventory() {
         if (seen[key]) {
             let base = seen[key];
             base.cnt += (it.cnt || 1);
-            if (it.lock) base.lock = true;   // 任一來源鎖定→合併後維持保護（下方 forEach 會一併清掉 junk）
+            mergeInventoryProtection(base, it);
         } else {
             seen[key] = it;
             out.push(it);
@@ -1856,6 +1815,7 @@ function loadGame() {
         catch(e){ alert('無法載入：' + e.message + '\n原始存檔尚未變更，請使用完整備份或相容版本。'); return; }
         if (typeof resetWorldChannelSession === 'function') resetWorldChannelSession();
         player = d.p; mapState = d.ms;
+        infernoLoad();
         delete player.offlineHunt;   // 🗑️ v3.7.94 離線掛機已移除：舊存檔的逐地圖速率快照沒有讀取者，載入即丟掉（否則每次存檔都白帶一份）
         normalizeFacingRefsForSave();   // 舊存檔若含 v3.2.12 面向物件副本，載入時立即轉為 UID／隊員鍵並移除物件參照
         if (typeof stripThreatForSave === 'function') stripThreatForSave();   // 舊存檔若帶戰鬥暫存，僅在讀檔時清除。
@@ -2071,6 +2031,7 @@ function loadGame() {
                 logSys(`<span class="text-amber-300">因負重強化改版，無法再裝備的 ${DB.items[_e.id] ? DB.items[_e.id].n : '裝備'} 已自動卸下至背包。</span>`);
             }
         });
+        syncDualWield();   // 舊檔可能在改選精通後仍保留不符合條件的副手。
         syncShahaArrow();   // 🏝️ 沙哈之弓：載入時校正無限箭狀態
         calcStats();
         try { if (typeof _petEnforceCarry === 'function') { _petEnforceCarry(); if (_petRosterDirty) petRosterSave(); } } catch (e) { console.warn('pet carry enforcement', e); }

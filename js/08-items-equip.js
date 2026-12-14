@@ -278,7 +278,7 @@ function getAttrMagicProc(item) {
 const BASE_TRIGGERED_SKILL_FIELDS = [
     'spellProc', 'procSkill', 'procSkill2', 'procStatusSkill', 'procFireSkillRate',
     'meleeHitSpell', 'onHitCastSkill', 'dragonStrike', 'hitEchoMagic',
-    'procPoison', 'procPoisonPct', 'procBurstPoison', 'procBurn', 'procHealFlat',
+    'procPoison', 'procPoisonPct', 'procBurstPoison', 'jadeProc', 'procBurn', 'procHealFlat',
     'onHitEleDmg', 'windbladeProc', 'qiguProc', 'redSpecter',
     'selfBreakProc', 'procInstakill', 'strawCurse',
 ];
@@ -616,13 +616,14 @@ function useItem(u, silent = false) {
         // 🚫 v3.7.17 決鬥禁治癒藥水（用戶：PK 雙方都不使用）：擋在「HP 恢復類消耗品」的入口＝自動喝與手動點同一道閘。
         //    ⚠️ 安特的水果(new_item_141) 一併納入——它是同一個 player.cds.pot 冷卻的補血消耗品，只擋三瓶藥水等於留一個明顯漏洞。
         if ((item.id.includes('potion_heal') || item.id === 'potion_strong' || item.id === 'potion_ult' || item.id === 'new_item_141')
-            && typeof pvpArenaPotionBlocked === 'function' && pvpArenaPotionBlocked()) {
+            && (typeof pvpArenaPotionBlocked === 'function' && pvpArenaPotionBlocked())) {
             if (!silent) logSys('<span class="text-slate-300">⚔️ 決鬥中雙方都不能使用治癒藥水。</span>');
             return;
         }
         if (item.id.includes('potion_heal') || item.id === 'potion_strong' || item.id === 'potion_ult') {
             if (player.cds.pot > 0) return;
             let h = Math.floor(potionHealBase(d) * (1 + (getConPotionPct(player.d.con) + dollFieldVal('potionBonus') + playerEquipPotionBonusPct() + (player._miscPotionBonus || 0)) / 100));   // 🍶 藥水基準改隨機區間 valMin~valMax（紅10~20/橙30~50/白60~80）；🪆 魔法娃娃 potionBonus%（吸血鬼）；🧰 道具收集冊 材料/其他全收集：藥水恢復%
+            if (typeof infernoPotionHeal === 'function') h = infernoPotionHeal(h);
             if (hasMastery('k_survive')) h = Math.floor(h * 1.25);   // 🏅 生存精通：治癒藥水恢復 +25%
             if (hasMastery('k_tough') && player.hp < player.mhp * 0.4) h = Math.floor(h * 1.5);   // ⚔️ 堅韌精通：HP<40% 時藥水治癒量 +50%
             if (hasMastery('k_dragonblood')) h = Math.floor(h * 1.15);   // 🐉 龍血精通：治癒藥水恢復 +15%
@@ -825,7 +826,7 @@ const ILLUSION_WHITELIST = new Set([
     '骷髏盾牌','神官魔法書','魔法能量之書','銀釘皮盾','梅杜莎盾牌','幻象眼魔的心眼','皮盾牌','木盾','小盾牌','阿克海盾牌',
     '惡魔斧頭','牛人斧頭','巨斧','狂戰士斧','戰斧','侏儒鐵斧','銀斧','戰錘','流星錘','木棒',
     '弗萊爾','釘錘','亞連','斧','力量魔法杖','神官魔杖','紅水晶魔杖','巴風特魔杖','瑪那魔杖','美基魔法杖',
-    '橡木魔法杖','冰之女王魔杖','拉斯塔巴德魔杖','巫術魔法杖','巴列斯魔杖','惡魔鐮刀','黑法師之杖','蕾雅魔杖','暗黑十字弓','十字弓',
+    '橡木魔法杖','冰之女王魔杖','拉斯塔巴德魔杖','巫術魔法杖','巴列斯魔杖','惡魔魔杖','黑法師之杖','蕾雅魔杖','暗黑十字弓','十字弓',
     '幽暗十字弓','尤米弓','古老的弩槍','拉斯塔巴德重十字弓','短弓','歐西斯弓','獵人之弓','精靈弓','拉斯塔巴德弓','黑暗十字弓'
 ]);
 function illusionEquipOk(d, id) {
@@ -914,6 +915,8 @@ function checkCanEquip(item) {
         if (!base || base.relic || base.relicBaseId !== undefined || !['wpn', 'arm', 'acc'].includes(base.type)) return false;
         equipId = baseId; d = base;
     }
+    // 限定職業的匕首不可透過精通、負重強化或其他職業白名單借用。
+    if (d && d.darkDagger && player.cls !== 'dark') return false;
     if (d && d.reqAvatar && player && ((d.strictAvatar && player.avatar !== d.reqAvatar) || (!d.strictAvatar && player.avatar && player.avatar !== d.reqAvatar))) return false;   // 👸 性別頭像限定；strictAvatar（純潔少女的憐愛）要求必須明確為女妖精，舊檔缺 avatar 亦不放行
     // 🏺 遺物：職業限制純以 req 白名單為準＝略過各職業專屬 *EquipOk 武器/防具清單（否則戰士等會被拒）。
     //    ⚠️ v3.7.83 修：原本這裡是 `return reqAllowsClass(...)` 直接早退，連帶把下方共用尾段的**劍術精通例外**也跳過了
@@ -956,14 +959,23 @@ function playerHasWindHelm() {
     return !!((player.eq && player.eq.helm && player.eq.helm.id === 'hlm_wind') || (player.inv && player.inv.some(i => i.id === 'hlm_wind')));
 }
 
-function equipItem(item) {
+function equipItem(item, deferUi = false, daggerSlot = '') {
     let d = DB.items[item.id];
     // 🦴 v3.2.37 寵物裝備改個別裝備制：玩家無寵物裝備欄——請至寵物保管為單一寵物裝上（v3.7.7 保管人兩位）
     if (d && (d.slot === 'petwpn' || d.slot === 'petarm')) { logSys('<span class="text-amber-300">寵物裝備請到寵物保管（亞丁 包武／古魯丁 奧斯丁）為指定寵物裝上。</span>'); return; }
     let slot = d.type === 'wpn' ? 'wpn' : d.slot;
     if (d.isArrow) slot = 'arrow'; // 如果是箭矢，強制分配到 arrow 欄位
-    // ⚔️ 迅猛雙斧雙持：已學迅猛雙斧且主手已是單手鈍器時，再裝單手鈍器 → 放副手 offwpn 欄
-    if (slot === 'wpn' && !d.isArrow && warriorDualWieldWpnOk(item.id) && dualWieldOffhandOk()) slot = 'offwpn';
+    if (d.shahaArrow) { logSys('沙哈之箭由弓自動提供，無法單獨裝備。'); return; }
+    if (slot === 'arrow' && DB.items[player.eq.wpn?.id]?.shahaBow) {
+        logSys('請先換下沙哈之弓再裝備其他箭矢。');
+        return;
+    }
+    // 雙擊時自動裝到副手；雙匕首也可指定換主手。換裝前再次確認視窗開啟後條件沒有改變。
+    if (daggerSlot && (slot !== 'wpn' || !isOneHandDagger(item.id) || !dualDaggerOffhandOk())) {
+        logSys('雙匕首需要主手裝備匕首，請重新選擇裝備。');
+        return;
+    }
+    if (slot === 'wpn' && daggerSlot !== 'wpn' && dualOffhandWeaponOk(item.id)) slot = 'offwpn';
 
     // 職業/裝備資格統一走 checkCanEquip（含黑暗妖精規則、負重強化、劍術精通例外），與顯示用判定同一來源
     if (!checkCanEquip(item)) {
@@ -1012,8 +1024,12 @@ function equipItem(item) {
     // ⚠️ 有效性守衛必須在所有互斥卸下「之前」：modal 內的 item 是 JSON 快照，背包實體可能已被
     //    自動販賣（每 10 秒）賣掉。若先卸盾再發現背包沒這件而 return，就會停在「盾被卸下、新武器沒裝上、
     //    player.d 仍計入盾牌加成」的殘缺狀態（且不呼叫 calcStats/renderTabs/closeModal）。
-    let invItem = player.inv.find(i => i.uid === item.uid);
+    let invItem = player.inv.find(i => i.uid === item.uid && i.id === item.id);
     if (!invItem) { logSys('<span class="text-slate-400">該物品已不在背包中。</span>'); closeModal(); renderTabs(); return; }
+    if (slot === 'wpn' && isEquipCursed('offwpn') && !dualOffhandWeaponOk(item.id)) {
+        logSys('這次換裝會卸下被詛咒的副手，請先解除詛咒。');
+        return;
+    }
     // 雙手武器（弓 / w2h）無法與盾牌並存：裝雙手武器自動卸盾、裝盾自動卸雙手武器
     // 🛡️ 臂甲（armguard）例外：可與雙手武器並用，故不互相卸下（仍與盾牌共用副手欄、自然互斥）
     if (slot === 'wpn' && effTwoHanded(d, item.id) && player.eq.shield && !DB.items[player.eq.shield.id].armguard) {
@@ -1025,7 +1041,7 @@ function equipItem(item) {
         returnEquipToInv('wpn');
         logSys(`裝備盾牌，已卸下雙手武器。`);
     }
-    // ⚔️ v3.4.21 副手位置互斥：戰士副手武器（迅猛雙斧 offwpn）與 盾牌／臂甲 共用副手位置，只能擇一裝備
+    // ⚔️ v3.4.21 副手位置互斥：副手武器（迅猛雙斧或雙匕首）與 盾牌／臂甲 共用副手位置，只能擇一裝備
     if (slot === 'offwpn' && player.eq.shield) {   // 裝副手武器 → 卸下盾牌/臂甲
         if (isEquipCursed('shield')) { logSys('<span class="text-red-400 font-bold">被詛咒的副手裝備無法卸下，無法持用副手武器！</span>'); return; }
         let _sd = DB.items[player.eq.shield.id];
@@ -1046,7 +1062,7 @@ function equipItem(item) {
     // 若先快照數量再合併，整疊移除時舊箭會憑空消失（如身上500+背包1000 → 裝備後只剩1000）。
     if (player.eq[slot]) {
         let oldEq = player.eq[slot];
-        if (!invMergeBack(oldEq)) player.inv.push(oldEq);   // 🔧 架構#3：統一簽章比對（🔒 v3.6.92 單一真相 invMergeBack）
+        if (oldEq.id !== 'wpn_shaha_arrow' && !invMergeBack(oldEq)) player.inv.push(oldEq);   // 🔧 架構#3：統一簽章比對（🔒 v3.6.92 單一真相 invMergeBack）
         player.eq[slot] = null;
     }
 
@@ -1066,12 +1082,15 @@ function equipItem(item) {
     
     player.eq[slot] = singleItem;
     syncShahaArrow();   // 🏝️ 沙哈之弓：裝備/換武器後同步無限箭
-    syncDualWield();    // ⚔️ 迅猛雙斧：換主手後若副手條件失效則退回背包
+    syncDualWield();    // 雙持：換主手後若副手條件失效則退回背包
 
     logSys(`裝備了 ${getItemFullName(singleItem)}。`);
     calcStats();
-    renderTabs();
-    renderSkillSelects();   // 穿戴裝備後即時更新自動化技能選項（如魔法頭盔授予的法術）
+    // 創角的起始裝備會在全套穿好後同步刷新，手動換裝仍立即更新。
+    if (!deferUi) {
+        renderTabs();
+        renderSkillSelects();   // 如魔法頭盔授予的法術
+    }
     closeModal();
 }
 
@@ -1080,6 +1099,10 @@ function isEquipCursed(slot) { let e = player.eq[slot]; return !!(e && e.bless =
 
 function unequipItem(slot) {
     if (isEquipCursed(slot)) { logSys('<span class="text-red-400 font-bold">這件裝備被詛咒纏身，無法卸下！</span><span class="text-red-300">請至象牙塔『碧恩』處使用 解除詛咒的卷軸 消除詛咒。</span>'); return; }
+    if (slot === 'wpn' && isEquipCursed('offwpn')) {
+        logSys('卸下主手會一併卸下被詛咒的副手，請先解除詛咒。');
+        return;
+    }
     if (player.eq[slot]) {
         let e = player.eq[slot];
         if (e.id === 'wpn_shaha_arrow') {   // 🏝️ 沙哈之箭＝虛擬無限箭：卸下不回背包（避免外洩→販售/存倉/複製）；仍裝沙哈之弓則由 syncShahaArrow 重新注入
@@ -1089,7 +1112,7 @@ function unequipItem(slot) {
             player.eq[slot] = null;
         }
         syncShahaArrow();   // 🏝️ 卸下沙哈之弓 → 移除無限箭
-        syncDualWield();    // ⚔️ 迅猛雙斧：卸下主手後副手條件失效則退回背包
+        syncDualWield();    // 雙持：卸下主手後副手條件失效則退回背包
         calcStats();
         renderTabs();
         renderSkillSelects();   // 卸下裝備後即時更新自動化技能選項
@@ -1267,6 +1290,7 @@ const STATUS_ICON_SKILLS = {
     'sk_elf_flamesoul':'烈焰之魂','sk_elf_stormshot':'暴風神射','sk_elf_preciseshot':'精準射擊','sk_elf_steelguard':'鋼鐵防護','sk_elf_attrfire':'屬性之火',
     'sk_elf_physboost':'體能激發','sk_elf_energyboost':'能量激發','sk_elf_mirror':'鏡反射','sk_dark_str':'力量提升','sk_dark_mrup':'影之防護',
     'sk_dark_stealth':'暗隱術','sk_dark_poison':'附加劇毒','sk_dark_dex':'敏捷提升','sk_dark_poisonres':'毒性抵抗','sk_dark_burn':'燃燒鬥志',
+    'sk_dark_misdirection':'障眼術',
     'sk_dark_walkhaste':'行走加速','sk_dark_fang':'暗影之牙','sk_dark_dodge':'暗影閃避','sk_dark_erup':'迴避提升','sk_dark_double':'雙重破壞',
     'sk_illu_ogre':'幻覺：歐吉','sk_illu_cube_burn':'立方：燃燒','sk_illu_mirror':'鏡像','sk_illu_focus':'專注','sk_illu_lich':'幻覺：巫妖',
     'sk_illu_cube_quake':'立方：地裂','sk_illu_golem':'幻覺：鑽石高崙','sk_illu_cube_shock':'立方：衝擊','sk_illu_endure':'耐力','sk_illu_avatar':'幻覺：化身',
@@ -1304,7 +1328,13 @@ function renderStatusIconBar() {
     let sig=rows.map(x=>x.name+'|'+x.label).join('||');
     if(bar.dataset.statusSig!==sig){
         bar.dataset.statusSig=sig;
-        bar.innerHTML=rows.map((x,i)=>{let title=x.label+(x.ticks>0?'｜剩餘 '+x.sec+' 秒':'');return `<div class="status-icon${x.ally?' status-icon--ally':''}" data-status-index="${i}" title="${title}"><img src="assets/state-icons/${encodeURIComponent(x.icon||x.name)}.jpg" alt="${x.label}"></div>`;}).join('');
+        bar.innerHTML=rows.map((x,i)=>{
+            const src = x.icon === STATUS_ICON_SKILLS.sk_dark_misdirection
+                ? getIconUrl(DB.skills.sk_dark_misdirection, true)
+                : 'assets/state-icons/' + encodeURIComponent(x.icon || x.name) + '.jpg';
+            let title=x.label+(x.ticks>0?'｜剩餘 '+x.sec+' 秒':'');
+            return `<div class="status-icon${x.ally?' status-icon--ally':''}" data-status-index="${i}" title="${title}"><img src="${src}" alt="${x.label}"></div>`;
+        }).join('');
     } else {
         rows.forEach((x,i)=>{let icon=bar.querySelector(`[data-status-index="${i}"]`);if(!icon)return;icon.title=x.label+(x.ticks>0?'｜剩餘 '+x.sec+' 秒':'');});
     }

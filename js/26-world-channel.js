@@ -328,7 +328,7 @@ function _wcBuildKnowledge() {
             let home = npcHome[nk];
             craftBy[rc.result] = {
                 npc: home ? home.n : '製作 NPC', town: home ? home.town : '',
-                mats: (rc.req || []).map(p => p.id === 'gold' ? `金幣×${(p.cnt || 0).toLocaleString()}` : `${(DB.items[p.id] || {}).n || p.id}×${p.cnt || 1}`)
+                mats: (rc.req || []).map(p => p.id === 'gold' ? `金幣×${(p.cnt || 0).toLocaleString()}` : `${craftMaterialName(p.id, p.en)}×${p.cnt || 1}`)
             };
         });
     } catch (e) {}

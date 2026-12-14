@@ -739,7 +739,7 @@ const DB = {
         "amr_frost": { n: "寒冰盔甲", legend: true, type: "arm", slot: "armor", ac: 5, req: "royal,dragon", safe: 4, p: 196000, gachaWeight: 0, set: "frost", d: "寒冰套裝之一，盔甲沁出徹骨寒氣，護身如冰封壁壘。" },
         "bot_frost": { n: "寒冰長靴", legend: true, type: "arm", slot: "boots", ac: 4, req: "royal,dragon", safe: 4, p: 125000, gachaWeight: 0, set: "frost", d: "千年寒霜凝鑄的長靴，踏處留下不化的冰痕。寒冰套裝之一。" },
         "wpn_icequeen_wand": { n: "冰之女王魔杖", type: "wpn", dmgS: 3, dmgL: 4, hit: 5, dmgBonus: 1, spd: 1.0, req: "mage", safe: 6, p: 143340, legend: true, gachaWeight: 1, procSkill: "sk_ice_spike", procRateBase: 8, procRatePerEn: 2, d: "冰之女王御用的魔杖，杖尖凝著永不消融的霜華。" },
-        "wpn_demon_scythe":  { n: "惡魔鐮刀", type: "wpn", dmgS: 1, dmgL: 1, hit: 0, dmgBonus: 0, mdmg: 5, spd: 1.0, req: "mage", safe: 6, p: 173340, legend: true, gachaWeight: 1, isWand: true },   // 🔮 單手魔杖（共鳴·見 WAND_LIGHTARROW_IDS）；isWand→魔劍精通排除、不轉奇古獸
+        "wpn_demon_scythe":  { n: "惡魔魔杖", type: "wpn", dmgS: 1, dmgL: 1, hit: 0, dmgBonus: 0, mdmg: 5, spd: 1.0, req: "mage", safe: 6, p: 173340, legend: true, gachaWeight: 1, isWand: true },   // 🔮 單手魔杖（共鳴·見 WAND_LIGHTARROW_IDS）；isWand→魔劍精通排除、不轉奇古獸
         "wpn_angel_wand":    { n: "天使魔杖", type: "wpn", dmgS: 12, dmgL: 12, hit: 0, dmgBonus: 0, req: "mage,illusion", safe: 6, p: 36000, unBonus: true, int: 1, mpR: 4, procSkill: "sk_undead_bane", procRateBase: 1, procRatePerEn: 1, gachaWeight: 20, d: "天使羽翼化成的單手魔杖，杖端流轉著淨化亡者的聖光。" },   // 😇 v3.7.74 單手魔杖（共鳴·見 WAND_LIGHTARROW_IDS）；起死回生術 1%＋每強化+1%（成敗仍走 tryInstakill＝施放者魔法命中 vs 目標魔抗·僅對不死·頭目免疫）
         // ===== 冥法軍訓練場：掉落武器 =====
         "wpn_blood_2hsword":   { n: "血色巨劍", type: "wpn", w2h: true, dmgS: 13, dmgL: 15, hit: 0, dmgBonus: 0, spd: 1, req: "knight",      safe: 6, p: 11140, eff: "cleave", gachaWeight: 30 },   // 切割（雙手劍）
@@ -1072,7 +1072,7 @@ const DB = {
         "relic_kaira_fang":     { n: "艾庫卡伊拉的毒牙",     type: "wpn", relic: true, noEnhance: true, dmgS: 9, dmgL: 9, hit: 13, dmgBonus: 8, procPoison: { rate: 3, dmg: [10, 1], dur: 10, tick: 1 }, poisonedBonusDmg: 15, req: "royal,elf,mage,knight,dark", p: 10000, gachaWeight: 0, d: "【遺物】艾庫卡伊拉的滴毒獠牙，撕咬之處毒咒纏身。" },
         "relic_kaira_hood":     { n: "艾庫卡伊拉的華麗兜帽", type: "arm", slot: "cloak", relic: true, noEnhance: true, ac: 7, dr: 5, aggroWeight: 5, req: "all", p: 10000, gachaWeight: 0, d: "【遺物】艾庫卡伊拉華麗的鱗紋兜帽，鮮豔奪目引敵注目。" },
         "relic_bara_wing":      { n: "沾滿鱗粉的飛翼",       type: "arm", slot: "cloak", relic: true, noEnhance: true, ac: 3, mr: 30, req: "all", p: 10000, gachaWeight: 0, d: "【遺物】艾庫巴拉沾滿鱗粉的薄翼，抖落的粉塵擾亂法術。" },
-        "relic_bara_eye":       { n: "毒蛾的赤紅眼球",       type: "arm", slot: "shield", relic: true, noEnhance: true, ac: 7, immPoison: true, req: "all", p: 10000, gachaWeight: 0, d: "【遺物】艾庫巴拉赤紅的複眼，凝視劇毒亦無動於衷。" },
+        "relic_bara_eye":       { n: "毒蛾的赤紅眼球",       type: "arm", slot: "shield", relic: true, noEnhance: true, ac: 7, immPoison: true, immParalyze: true, req: "all", p: 10000, gachaWeight: 0, d: "【遺物】艾庫巴拉赤紅的複眼，凝視劇毒亦無動於衷。" },
         "relic_eto_whip":       { n: "艾庫艾托的鞭笞藤",     type: "wpn", w2h: true, noBleed: true, relic: true, noEnhance: true, ignHardSkin: true, dmgS: 17, dmgL: 17, hit: 12, dmgBonus: 12, eff: "pierce", pierceChance: 100, procStatusSkill: { skId: "sk_relic_slow", rate: 5 }, slowedBonusDmg: 10, req: "knight,elf,warrior", p: 10000, gachaWeight: 0, d: "【遺物】艾庫艾托的鞭笞藤蔓，抽擊纏繞使敵遲滯。" },
         "relic_eto_wand":       { n: "艾庫艾托的枯竭魔杖",   type: "wpn", w2h: true, relic: true, noEnhance: true, ignHardSkin: true, dmgS: 9, dmgL: 9, hit: 9, dmgBonus: 9, eff: "magicburst", autoCastMpMult: 2, autoCastDmgMult: 1.5, mdmg: 5, req: "mage", p: 10000, gachaWeight: 0, d: "【遺物】艾庫艾托枯竭的魔杖，榨乾魔力換取毀滅之威。" },
         "relic_mud_idol":       { n: "特產易碎泥偶",         type: "wpn", w2h: true, relic: true, noEnhance: true, dmgS: 20, dmgL: 20, hit: 13, dmgBonus: 11, eff: "crush", selfBreakProc: { dur: 5 }, req: "royal,knight,illusion,warrior", p: 10000, gachaWeight: 0, d: "【遺物】提卡爾特產的易碎泥偶，猛擊爆裂卻反噬自身。" },
@@ -1201,7 +1201,7 @@ const DB = {
         "relic_sr_gasha_skull":  { n: "巨大骷髏的頭骨",     type: "arm", slot: "armor", relic: true, noEnhance: true, ac: 20, mr: 10, resNone: 10, req: "royal,knight,dragon,warrior", p: 10000, gachaWeight: 0, d: "【遺物】巨大骷髏的頭骨鑿成的胸鎧，怨念的殘響替穿戴者擋下詛咒。" },
         // ===== 🏺 遺物 第十八批（v3.5.27·5 件）：黑騎士的精銳長槍／水靈的魔力珠／被敲爛的半邊頭盔／黝黑的烈火皮囊／食屍鬼的啃食面容 =====
         "relic_bk_lance":        { n: "黑騎士的精銳長槍", type: "wpn", relic: true, noEnhance: true, dmgS: 8, dmgL: 10, hit: 15, dmgBonus: 15, req: "royal,knight,warrior", p: 10000, gachaWeight: 0, d: "【遺物】暗黑黑騎士精銳部隊的長槍，槍鋒撕裂之處鮮血難止。與鎧衛隊的漆黑塔盾同時裝備時：格檔機率提升至 100%（經典模式亦可觸發格檔），並額外獲得近距離傷害 +15。" },
-        "relic_water_orb":       { n: "水靈的魔力珠", type: "wpn", isWand: true, relic: true, noEnhance: true, frozenBonusDmg: 50, waterFreezeProc: { pct: 3, dur: 4 }, dmgS: 2, dmgL: 2, hit: 13, dmgBonus: 13, req: "mage", p: 10000, gachaWeight: 0, d: "【遺物】水靈之主的魔力凝成的珠球，寒流隨法術奔湧（共鳴）。施放原本不具冰凍效果的水屬性傷害魔法時，3% 機率附加冰凍 4 秒；一般攻擊命中冰凍中的敵人時，追加 50 點固定傷害。" },
+        "relic_water_orb":       { n: "水靈的魔力珠", type: "wpn", isWand: true, relic: true, noEnhance: true, frozenBonusDmg: 50, waterFreezeProc: { pct: 3, dur: 4 }, dmgS: 2, dmgL: 2, hit: 13, dmgBonus: 13, req: "mage", p: 10000, gachaWeight: 0, d: "【遺物】水靈之主的魔力凝成的珠球，寒流隨法術奔湧（共鳴）。一般版施放原本不具冰凍效果的水屬性傷害魔法時，3% 機率附加冰凍 4 秒；一般攻擊命中冰凍中的敵人時，追加 50 點固定傷害。" },
         "relic_broken_halfhelm": { n: "被敲爛的半邊頭盔", type: "arm", slot: "helm", relic: true, noEnhance: true, ac: 3, immSilence: true, req: "all", p: 10000, gachaWeight: 0, d: "【遺物】被敲爛只剩半邊的頭盔，罩不住頭顱卻護住了心神——免疫沉默。" },
         "relic_fire_hide":       { n: "黝黑的烈火皮囊", type: "arm", slot: "armor", relic: true, noEnhance: true, ac: 6, firePrisonMult: 2, req: "mage", p: 10000, gachaWeight: 0, d: "【遺物】被烈焰燻得黝黑的皮囊護甲，餘燼與咒火共鳴，使「火牢」造成的傷害加倍。" },
         "relic_ghoul_visage":    { n: "食屍鬼的啃食面容", type: "arm", slot: "helm", relic: true, noEnhance: true, ac: 10, mhp: 30, killHealHp: 30, req: "all", p: 10000, gachaWeight: 0, d: "【遺物】深淵食屍鬼猙獰面容鑄成的頭盔，HP +30；擊殺敵人時吞噬其殘存的生氣，恢復 30 點 HP。" },
@@ -1213,18 +1213,18 @@ const DB = {
         "relic_pet_devotion":      { n: "珍愛夥伴的執念", type: "acc", slot: "amulet", relic: true, noEnhance: true, ac: 0, petReviveBuff: true, req: "all", p: 10000, gachaWeight: 0, d: "【遺物】墳墓守護者至死仍護著夥伴的執念。寵物復活後 8 秒內：受到的傷害減少 100%、額外傷害 +8。" },
         "relic_blood_ritual_dagger":{ n: "血祭儀式短刀", type: "wpn", relic: true, noEnhance: true, dmgS: 7, dmgL: 7, hit: 15, dmgBonus: 12, req: "royal,mage,elf", p: 10000, gachaWeight: 0, autocastBacklash: true, spellIgnoreMr: true, d: "【遺物】血色術士獻祭用的短刀，以持有者的血肉換取穿透一切的咒力。出血；若自身 HP 大於 200，施放自動技能時受到等同消耗 MP 的固定傷害；施放的傷害魔法無視目標魔法抗性。" },
         "relic_genie_wishes":      { n: "巨靈的三個願望", type: "acc", slot: "ring", relic: true, noEnhance: true, ac: 0, wishRing: true, req: "all", p: 10000, gachaWeight: 0, d: "【遺物】被恐怖的伊弗利特吞下的許願戒指，獲得時會從諸多能力中隨機許下三個願望（HP/MP/近遠魔傷/SP/自然恢復/減免/AC/MR/六維）。" },
-        "relic_cold_blueflame":    { n: "凜冽的青色火炎", type: "wpn", chainsword: true, w2h: true, relic: true, noEnhance: true, dmgS: 26, dmgL: 26, hit: 16, dmgBonus: 18, req: "dragon", p: 10000, gachaWeight: 0, ignHardSkin: true, ele: "fire", slaughterHits: 5, slaughterRandom: true, d: "【遺物】藍色火焰之靈魂凝成的鎖鏈劍，青焰冷冽卻灼人。弱點曝光；貫穿；一般攻擊變成火屬性；屠宰者變成攻擊 5 次，隨機攻擊場上任意目標。" },
-        "relic_scorch_greatsword": { n: "烈炎燒灼的滾燙巨劍", type: "wpn", w2h: true, relic: true, noEnhance: true, dmgS: 21, dmgL: 24, hit: 15, dmgBonus: 19, req: "royal,knight,dragon", p: 10000, gachaWeight: 0, ignHardSkin: true, ele: "fire", hardWear: 100, d: "【遺物】火焰烈炎獸的體溫燒灼的滾燙巨劍，握柄至今仍燙手。切割；貫穿；一般攻擊變成火屬性；一般攻擊命中時額外削減目標 100 點硬皮值。" },
-        "relic_guardian_riddle":   { n: "守護獸的難題", type: "arm", slot: "cloak", relic: true, noEnhance: true, ac: 8, mr: 5, playerHardSkin: true, req: "all", p: 10000, gachaWeight: 0, d: "【遺物】斯芬克斯的謎題織成的斗篷，答不出的攻擊都會被外殼擋下。裝備後獲得 30 點硬皮值：有硬皮時受到的一般攻擊傷害 -2 並消耗 1 點；每 5 秒恢復 1 點，上限 20。MR +5。" },
+        "relic_cold_blueflame":    { n: "凜冽的青色火炎", type: "wpn", chainsword: true, weakExpose: true, w2h: true, relic: true, noEnhance: true, dmgS: 26, dmgL: 26, hit: 16, dmgBonus: 18, req: "dragon", p: 10000, gachaWeight: 0, ignHardSkin: true, ele: "fire", slaughterHits: 5, slaughterRandom: true, d: "【遺物】藍色火焰之靈魂凝成的鎖鏈劍，青焰冷冽卻灼人。弱點曝光；貫穿；一般攻擊變成火屬性；屠宰者變成攻擊 5 次，隨機攻擊場上任意目標。" },
+        "relic_scorch_greatsword": { n: "烈炎燒灼的滾燙巨劍", type: "wpn", w2h: true, eff: "cleave", relic: true, noEnhance: true, dmgS: 21, dmgL: 24, hit: 15, dmgBonus: 19, req: "royal,knight,dragon", p: 10000, gachaWeight: 0, ignHardSkin: true, ele: "fire", hardWear: 100, d: "【遺物】火焰烈炎獸的體溫燒灼的滾燙巨劍，握柄至今仍燙手。切割（一般限定）；貫穿；一般攻擊變成火屬性；一般攻擊命中時額外削減目標 100 點硬皮值。" },
+        "relic_guardian_riddle":   { n: "守護獸的難題", type: "arm", slot: "cloak", relic: true, noEnhance: true, ac: 8, mr: 5, playerHardSkin: true, req: "all", p: 10000, gachaWeight: 0, d: "【遺物】斯芬克斯的謎題織成的斗篷，答不出的攻擊都會被外殼擋下。首次穿戴獲得 30 點硬皮值，卸下保留剩餘值。穿戴期間，有硬皮時受到的一般攻擊傷害 -2 並消耗 1 點；每 5 秒自然恢復 1 點至 20 點。MR +5。" },
         "relic_mana_array_boots":  { n: "魔力凝聚的法陣", type: "arm", slot: "boots", relic: true, noEnhance: true, ac: 9, statArray: true, req: "all", p: 10000, gachaWeight: 0, d: "【遺物】闇黑君王腳下的法陣凝成的長靴，將肉身素質煉成魔力。每 5 點體質增加 1% 攻擊速度、每 5 點敏捷增加 1 點近距離傷害、每 5 點力量增加 1 點遠距離傷害。" },
         "relic_bloodknight_dual":  { n: "嗜血騎士的雙刀", type: "wpn", w2h: true, relic: true, noEnhance: true, dmgS: 18, dmgL: 12, hit: 18, dmgBonus: 14, req: "dark", p: 10000, gachaWeight: 0, eff: "combo", comboRate: 35, ignHardSkin: true, hpOnHit: 10, mpOnComboHit: 10, d: "【遺物】血騎士的嗜血雙刀，每一刀都渴飲敵人的生命。雙擊 35；貫穿；一般攻擊命中恢復 10 HP；雙擊觸發的追擊命中時恢復 10 MP。" },
         "relic_cursed_egg":        { n: "充滿詛咒氣息的蛋", type: "etc", relic: true, eff: "cursedegg", req: "all", p: 10000, c: "text-purple-300", gachaWeight: 0, d: "【遺物】骨龍巢穴深處的蛋，殼上纏繞著揮之不去的詛咒氣息。使用後獲得 詛咒蜥蜴（自動存入寵物保管；寵物保管已滿時無法使用、蛋不會消失）。" },
         "relic_elmo_spear":        { n: "艾爾摩尖頭槍", type: "wpn", w2h: true, relic: true, noEnhance: true, eff: "pierce", pierceChance: 100, dmgS: 17, dmgL: 17, hit: 15, dmgBonus: 15, req: "royal,knight,elf,dragon,warrior", p: 10000, gachaWeight: 0, ignHardSkin: true, pierceMainMult: 1.3, pierceSubMult: 0.9, d: "【遺物】受詛咒的艾爾摩士兵至死緊握的尖頭槍。穿透 100；貫穿；一般攻擊對主目標傷害增加 30%，對穿透波及目標傷害減少 10%。" },
         "relic_petrify_essence":   { n: "石化魔法的精髓", type: "arm", slot: "helm", relic: true, noEnhance: true, ac: 11, stoneEssence: true, req: "all", p: 10000, gachaWeight: 0, d: "【遺物】亞力安石化魔法的精髓凝成的頭盔。受到石化狀態時獲得「石化精髓」：傷害減免 +50、MR +50，持續 10 秒；受到的石化狀態持續時間減半。" },
         // 🏺 v3.6.47 遺物第二十批（3 件·0.0001% 單怪掉落）：熔岩噴嘴=鎖鏈劍旗標自帶弱點曝光+貫穿·火球 proc 走既有 procSkill(procOnHit=僅命中)；粉碎鎚=eff crush 重擊(經典自動停用=一般限定)·procInstakill 擴充 hardOnly/hasteSec（js/04＋js/06 傭兵鏡像）；厄運蛋=鏡像詛咒蛋（js/08 doomegg→js/22 petUseCursedEgg 泛化）
-        "relic_lava_nozzle":       { n: "火山怪獸的熔岩噴嘴", type: "wpn", chainsword: true, w2h: true, relic: true, noEnhance: true, dmgS: 21, dmgL: 21, hit: 18, dmgBonus: 14, int: 2, str: 1, ignHardSkin: true, ele: "fire", procSkill: "sk_fireball", procRateBase: 20, procRatePerEn: 0, procOnHit: true, req: "dragon", p: 10000, gachaWeight: 0, d: "【遺物】烈炎獸噴吐熔岩的噴嘴鍛成的鎖鏈劍，劍身仍殘留著火山的餘溫。弱點曝光；貫穿；一般攻擊變成火屬性；一般攻擊命中時 20% 機率觸發燃燒的火球；智力 +2、力量 +1。" },
+        "relic_lava_nozzle":       { n: "火山怪獸的熔岩噴嘴", type: "wpn", chainsword: true, weakExpose: true, w2h: true, relic: true, noEnhance: true, dmgS: 21, dmgL: 21, hit: 18, dmgBonus: 14, int: 2, str: 1, ignHardSkin: true, ele: "fire", procSkill: "sk_fireball", procRateBase: 20, procRatePerEn: 0, procOnHit: true, req: "dragon", p: 10000, gachaWeight: 0, d: "【遺物】烈炎獸噴吐熔岩的噴嘴鍛成的鎖鏈劍，劍身仍殘留著火山的餘溫。弱點曝光；貫穿；一般攻擊變成火屬性；一般攻擊命中時 20% 機率觸發燃燒的火球；智力 +2、力量 +1。" },
         "relic_doom_egg":          { n: "充滿厄運氣息的蛋", type: "etc", relic: true, eff: "doomegg", req: "all", p: 10000, c: "text-purple-300", gachaWeight: 0, d: "【遺物】飛龍巢中混入的異樣之蛋，殼上盤旋著揮之不去的厄運氣息。使用後獲得 厄運蜥蜴（自動存入寵物保管；寵物保管已滿時無法使用、蛋不會消失）。" },
-        "relic_crusher_hammer":    { n: "重裝戰士的粉碎鎚", type: "wpn", w2h: true, relic: true, noEnhance: true, dmgS: 24, dmgL: 20, hit: 13, dmgBonus: 17, eff: "crush", ignHardSkin: true, procInstakill: { p: 0.01, hardOnly: true, hasteSec: 8 }, req: "knight,illusion,warrior", p: 10000, gachaWeight: 0, d: "【遺物】重裝歐姆戰士的粉碎鎚，連最堅硬的外殼也能一鎚砸穿。重擊（一般限定）；貫穿；一般攻擊命中時 1% 機率使非頭目的硬皮怪立即死亡；觸發即死時攻擊速度 +20%，持續 8 秒。" },
+        "relic_crusher_hammer":    { n: "重裝戰士的粉碎鎚", type: "wpn", w2h: true, relic: true, noEnhance: true, dmgS: 24, dmgL: 20, hit: 13, dmgBonus: 17, eff: "crush", ignHardSkin: true, procInstakill: { p: 0.01, hardOnly: true, hasteSec: 8 }, req: "knight,illusion,warrior", p: 10000, gachaWeight: 0, d: "【遺物】重裝歐姆戰士的粉碎鎚，連最堅硬的外殼也能一鎚砸穿。重擊（一般限定）；貫穿。" },
         // 🥚 v3.6.62 遺物第二十一批（2 件·0.0001% 單怪掉落）：破滅蛋／災厄蛋＝補完四蜥蜴的取得管道（PET_BOOK 早已定義·此前只有詛咒/厄運兩顆蛋有來源）。分派見 js/08 RELIC_EGG_PETS 表
         "relic_doomsday_egg":      { n: "充滿破滅氣息的蛋", type: "etc", relic: true, eff: "doomsdayegg", req: "all", p: 10000, c: "text-purple-300", gachaWeight: 0, d: "【遺物】遺忘之島飛龍守著的蛋，殼上翻湧著揮之不去的破滅氣息。使用後獲得 破滅蜥蜴（自動存入寵物保管；寵物保管已滿時無法使用、蛋不會消失）。" },
         "relic_calamity_egg":      { n: "充滿災厄氣息的蛋", type: "etc", relic: true, eff: "calamityegg", req: "all", p: 10000, c: "text-purple-300", gachaWeight: 0, d: "【遺物】深淵地靈周身塵土凝成的蛋，殼上沉積著揮之不去的災厄氣息。使用後獲得 災厄蜥蜴（自動存入寵物保管；寵物保管已滿時無法使用、蛋不會消失）。" },
@@ -1254,14 +1254,14 @@ const DB = {
         "relic_follower_cloak":    { n: "隨從的護身斗篷",     type: "arm", slot: "cloak", relic: true, noEnhance: true, ac: 7, raceDr: { race: "拉斯塔巴德", pct: 20 }, req: "all", p: 10000, gachaWeight: 0, d: "【遺物】長老隨從的護身斗篷，浸透了拉斯塔巴德的瘴氣而百毒不侵。受到 拉斯塔巴德 敵人的傷害減少 20%。" },
         "relic_ashbeast_chain":    { n: "灰燼巨獸的束鏈",     type: "acc", slot: "belt", relic: true, noEnhance: true, ac: 0, weightCap: 300, wis: 1, con: 1, req: "all", p: 10000, gachaWeight: 0, d: "【遺物】束縛火焰阿西塔基奧的巨鏈，繫上便得巨獸之軀。負重 +300；精神 +1、體質 +1。" },
         "relic_flame_baphomet_armor": { n: "烈焰焚燒的巴風特盔甲", type: "arm", slot: "armor", relic: true, noEnhance: true, ac: 15, immBurn: true, dr: 3, mr: 10, req: "knight,warrior,dragon", p: 10000, gachaWeight: 0, d: "【遺物】在炎魔烈焰中焚燒千年的巴風特盔甲，火早已燒不進去。免疫灼燒；傷害減免 +3、MR+10。" },
-        "relic_priest_hood":       { n: "司祭的無眼頭飾",     type: "arm", slot: "helm", relic: true, noEnhance: true, ac: 0, immBlind: true, set: "priest", req: "mage,elf,illusion,dark", p: 10000, gachaWeight: 0, d: "【遺物】墮落司祭縫死雙眼的頭飾，看不見的人不會再被奪去視界。免疫闇盲。司祭苦行套裝（5 件）：AC-50、MR+50、HP+300、MP 自然恢復量 +30、近/遠/魔法爆擊率 +5%、近/遠/魔法爆擊傷害 +50%。" },
-        "relic_priest_gloves":     { n: "司祭的斷指護手",     type: "arm", slot: "gloves", relic: true, noEnhance: true, ac: 0, immParalyze: true, set: "priest", req: "mage,elf,illusion,dark", p: 10000, gachaWeight: 0, d: "【遺物】墮落司祭斷指後仍戴著的護手，殘缺的手不再僵麻。免疫麻痺。司祭苦行套裝（5 件）：AC-50、MR+50、HP+300、MP 自然恢復量 +30、近/遠/魔法爆擊率 +5%、近/遠/魔法爆擊傷害 +50%。" },
-        "relic_priest_collar":     { n: "司祭的鎖喉頸圈",     type: "acc", slot: "amulet", relic: true, noEnhance: true, ac: 0, immSilence: true, set: "priest", req: "mage,elf,illusion,dark", p: 10000, gachaWeight: 0, d: "【遺物】墮落司祭鎖住喉頭的頸圈，被鎖過的喉嚨不會再被奪聲。免疫沉默。司祭苦行套裝（5 件）：AC-50、MR+50、HP+300、MP 自然恢復量 +30、近/遠/魔法爆擊率 +5%、近/遠/魔法爆擊傷害 +50%。" },
-        "relic_priest_robe":       { n: "司祭的腐爛長袍",     type: "arm", slot: "armor", relic: true, noEnhance: true, ac: 0, immPoison: true, set: "priest", req: "mage,elf,illusion,dark", p: 10000, gachaWeight: 0, d: "【遺物】墮落司祭腐爛見骨仍不脫下的長袍，爛透的身軀百毒難侵。免疫中毒。司祭苦行套裝（5 件）：AC-50、MR+50、HP+300、MP 自然恢復量 +30、近/遠/魔法爆擊率 +5%、近/遠/魔法爆擊傷害 +50%。" },
-        "relic_priest_sandals":    { n: "司祭的殘破草鞋",     type: "arm", slot: "boots", relic: true, noEnhance: true, ac: 0, immSlow: true, set: "priest", req: "mage,elf,illusion,dark", p: 10000, gachaWeight: 0, d: "【遺物】墮落司祭行遍荒野磨破的草鞋，苦行的腳步不受拖滯。免疫緩速。司祭苦行套裝（5 件）：AC-50、MR+50、HP+300、MP 自然恢復量 +30、近/遠/魔法爆擊率 +5%、近/遠/魔法爆擊傷害 +50%。" },
+        "relic_priest_hood":       { n: "司祭的無眼頭飾",     type: "arm", slot: "helm", relic: true, noEnhance: true, ac: 0, immBlind: true, set: "priest", req: "mage,elf,illusion,dark", p: 10000, gachaWeight: 0, d: "【遺物】墮落司祭縫死雙眼的頭飾，看不見的人不會再被奪去視界。司祭苦行套裝（5 件）：AC-50、MR+50、HP+300、MP 自然恢復量 +30、近/遠/魔法爆擊率 +5%、近/遠/魔法爆擊傷害 +50%。" },
+        "relic_priest_gloves":     { n: "司祭的斷指護手",     type: "arm", slot: "gloves", relic: true, noEnhance: true, ac: 0, immParalyze: true, set: "priest", req: "mage,elf,illusion,dark", p: 10000, gachaWeight: 0, d: "【遺物】墮落司祭斷指後仍戴著的護手，殘缺的手不再僵麻。司祭苦行套裝（5 件）：AC-50、MR+50、HP+300、MP 自然恢復量 +30、近/遠/魔法爆擊率 +5%、近/遠/魔法爆擊傷害 +50%。" },
+        "relic_priest_collar":     { n: "司祭的鎖喉頸圈",     type: "acc", slot: "amulet", relic: true, noEnhance: true, ac: 0, immSilence: true, set: "priest", req: "mage,elf,illusion,dark", p: 10000, gachaWeight: 0, d: "【遺物】墮落司祭鎖住喉頭的頸圈，被鎖過的喉嚨不會再被奪聲。司祭苦行套裝（5 件）：AC-50、MR+50、HP+300、MP 自然恢復量 +30、近/遠/魔法爆擊率 +5%、近/遠/魔法爆擊傷害 +50%。" },
+        "relic_priest_robe":       { n: "司祭的腐爛長袍",     type: "arm", slot: "armor", relic: true, noEnhance: true, ac: 0, immPoison: true, set: "priest", req: "mage,elf,illusion,dark", p: 10000, gachaWeight: 0, d: "【遺物】墮落司祭腐爛見骨仍不脫下的長袍，爛透的身軀百毒難侵。司祭苦行套裝（5 件）：AC-50、MR+50、HP+300、MP 自然恢復量 +30、近/遠/魔法爆擊率 +5%、近/遠/魔法爆擊傷害 +50%。" },
+        "relic_priest_sandals":    { n: "司祭的殘破草鞋",     type: "arm", slot: "boots", relic: true, noEnhance: true, ac: 0, immSlow: true, set: "priest", req: "mage,elf,illusion,dark", p: 10000, gachaWeight: 0, d: "【遺物】墮落司祭行遍荒野磨破的草鞋，苦行的腳步不受拖滯。司祭苦行套裝（5 件）：AC-50、MR+50、HP+300、MP 自然恢復量 +30、近/遠/魔法爆擊率 +5%、近/遠/魔法爆擊傷害 +50%。" },
         "relic_mageblade_knife":   { n: "專精劍術的魔劍士之刀", type: "wpn", relic: true, noEnhance: true, dmgS: 10, dmgL: 12, hit: 9, dmgBonus: 9, atkSpdPct: 30, spellbladeBuff: true, req: "mage", p: 10000, gachaWeight: 0, d: "【遺物】專精劍術的魔劍士佩刀，劍鋒與咒文共鳴。反擊（一般限定）；居合（一般限定）；攻擊速度增加 30%；消耗 MP 施放傷害法術後 10 秒內：依法術階級提升近距離傷害與近距離命中（1 階 +1 ～ 10 階 +25），且一般攻擊變成最後施放法術的屬性。" },
         "relic_ghost_teardrop":    { n: "受困幽魂的淚滴",     type: "acc", slot: "ring", relic: true, noEnhance: true, ac: 2, dotMpRefund: 25, req: "all", p: 10000, gachaWeight: 0, d: "【遺物】受困幽魂凝結的淚滴，痛楚在其中化作魔力。因持續傷害損失 HP 時，恢復損失 HP 25% 量的 MP。" },
-        "relic_true_dragonslayer": { n: "真‧屠龍劍",          type: "wpn", w2h: true, relic: true, noEnhance: true, dmgS: 37, dmgL: 45, hit: 17, dmgBonus: 30, eff: "cleave", ignHardSkin: true, mcrit: 3, dragonSlayStrike: { rate: 15, dice: 5, flat: 60, dragonMult: 3 }, req: "royal,knight,dragon", p: 10000, gachaWeight: 0, d: "【遺物】屠龍劍中沉眠的龍魂徹底甦醒後的真身，劍鳴即龍吟。切割（一般限定）；貫穿；爆擊率 +3%；攻擊時 15% 機率觸發滅龍的一擊，對全體造成依力量、敏捷、體質而定的無視防禦物理固定傷害；滅龍的一擊對 龍 類型敵人造成 3 倍傷害。" },
+        "relic_true_dragonslayer": { n: "真‧屠龍劍",          type: "wpn", w2h: true, relic: true, noEnhance: true, dmgS: 29, dmgL: 33, hit: 15, dmgBonus: 21, eff: "cleave", ignHardSkin: true, mcrit: 3, dragonSlayStrike: { rate: 15, dice: 2, flat: 20, dragonMult: 3 }, req: "royal,knight,dragon", p: 10000, gachaWeight: 0, d: "【遺物】屠龍劍中沉眠的龍魂徹底甦醒後的真身，劍鳴即龍吟。" },
         "relic_flame_dk_sword":    { n: "烈焰的死亡騎士之劍", type: "wpn", relic: true, noEnhance: true, dmgS: 25, dmgL: 25, hit: 15, dmgBonus: 25, ele: "fire", ignHardSkin: true, flameDkMorph: true, procRateBase: 25, procRatePerEn: 0, spellProc: { skn: "煉獄火", dice: [16, 10], flat: 80, ele: "fire", aoe: true, burnDot: { dmg: 30, dur: 6 } }, procBurn: { magicHit: true, dmg: 30, dur: 6 }, req: "royal,knight,dragon", p: 10000, gachaWeight: 0, d: "【遺物】烈焰死亡騎士的佩劍，劍身裹著永不熄滅的地獄之火。反擊（一般限定）；居合（一般限定）；貫穿；裝備時變身 烈焰的死亡騎士；一般攻擊變成火屬性；攻擊時 25% 機率觸發煉獄火（火屬性全體魔法傷害，受魔法傷害影響，並有機率使目標陷入灼燒）；一般攻擊命中時，有機率使目標陷入灼燒（每秒 30 點火屬性傷害，持續 6 秒）。" },
         // 🏺 遺物第二十四批（v3.8.12·2 件·各 0.0001% 單怪掉落）
         "relic_sky_god_avatar":     { n: "天空之神的化身",     type: "arm", slot: "armor", relic: true, noEnhance: true, ac: 11, wearerEle: "wind", req: "all", p: 10000, gachaWeight: 0, d: "【遺物】天空之神遺留在人間的羽衣，披上後身軀便與長風融為一體。" },
@@ -1363,10 +1363,10 @@ const DB = {
         "arm_ancient_dragonscale_water": { n: "古代水龍鱗盔甲", legend: true, type: "arm", slot: "armor", ac: 11, resWater: 50, req: "knight", safe: 4, p: 786000, gachaWeight: 0, d: "以遠古工法重鑄的水龍鱗盔甲，鱗片間流動著深海的守護之力。" },
         "arm_ancient_dragonscale_fire":  { n: "古代火龍鱗盔甲", legend: true, type: "arm", slot: "armor", ac: 11, resFire: 50, req: "knight", safe: 4, p: 786000, gachaWeight: 0, d: "以遠古工法重鑄的火龍鱗盔甲，鱗片間流動著烈焰的守護之力。" },
         "arm_ancient_dragonscale_wind":  { n: "古代風龍鱗盔甲", legend: true, type: "arm", slot: "armor", ac: 11, resWind: 50, req: "knight", safe: 4, p: 786000, gachaWeight: 0, d: "以遠古工法重鑄的風龍鱗盔甲，鱗片間流動著暴風的守護之力。" },
-        "arm_antharas_power":  { n: "安塔瑞斯的力量", legend: true, type: "arm", slot: "armor", ac: 10, resEarth: 50, immPoison: true, hpR: 28, dr: 3, drEnFrom7Max3: true, str: 1, con: 1, req: "knight,warrior", safe: 4, p: 1000000, gachaWeight: 0, d: "凝聚安塔瑞斯之力鍛成的盔甲，穿上便湧起大地般沉穩的力量。地屬性抗性 +50；免疫中毒；HP 自然恢復量 +28；力量 +1；體質 +1；傷害減免 +3（強化 +7 起每 +1 再增加 1，最高 +6）。" },
-        "arm_antharas_charm":  { n: "安塔瑞斯的魅惑", legend: true, type: "arm", slot: "armor", ac: 6, resEarth: 50, immPoison: true, hpR: 6, mpR: 15, dr: 3, drEnFrom7Max3: true, int: 1, wis: 1, req: "mage,illusion", safe: 4, p: 1000000, gachaWeight: 0, d: "凝聚安塔瑞斯魔性的長袍，龍魔力如低語般環繞穿戴者。地屬性抗性 +50；免疫中毒；HP 自然恢復量 +6；MP 自然恢復量 +15；智力 +1；精神 +1；傷害減免 +3（強化 +7 起每 +1 再增加 1，最高 +6）。" },
-        "arm_antharas_spring": { n: "安塔瑞斯的泉源", legend: true, type: "arm", slot: "armor", ac: 8, resEarth: 50, immPoison: true, hpR: 12, mpR: 8, dr: 3, drEnFrom7Max3: true, str: 1, dex: 1, req: "elf,dark,dragon", safe: 4, p: 1000000, gachaWeight: 0, d: "凝聚安塔瑞斯生命力的皮甲，如泉水般源源不絕地滋養穿戴者。地屬性抗性 +50；免疫中毒；HP 自然恢復量 +12；MP 自然恢復量 +8；力量 +1；敏捷 +1；傷害減免 +3（強化 +7 起每 +1 再增加 1，最高 +6）。" },
-        "arm_antharas_majesty": { n: "安塔瑞斯的霸氣", legend: true, type: "arm", slot: "armor", ac: 9, resEarth: 50, immPoison: true, hpR: 20, mpR: 4, dr: 3, drEnFrom7Max3: true, cha: 1, con: 1, req: "royal,dragon", safe: 4, p: 1000000, gachaWeight: 0, d: "凝聚安塔瑞斯威嚴的戰甲，舉手投足間散發王者般的霸氣。地屬性抗性 +50；免疫中毒；HP 自然恢復量 +20；MP 自然恢復量 +4；魅力 +1；體質 +1；傷害減免 +3（強化 +7 起每 +1 再增加 1，最高 +6）。" },
+        "arm_antharas_power":  { n: "安塔瑞斯的力量", legend: true, type: "arm", slot: "armor", ac: 10, resEarth: 50, immPoison: true, immParalyze: true, hpR: 28, dr: 3, drEnFrom7Max3: true, str: 1, con: 1, req: "knight,warrior", safe: 4, p: 1000000, gachaWeight: 0, d: "凝聚安塔瑞斯之力鍛成的盔甲，穿上便湧起大地般沉穩的力量。地屬性抗性 +50；免疫中毒；HP 自然恢復量 +28；力量 +1；體質 +1；傷害減免 +3（強化 +7 起每 +1 再增加 1，最高 +6）。" },
+        "arm_antharas_charm":  { n: "安塔瑞斯的魅惑", legend: true, type: "arm", slot: "armor", ac: 6, resEarth: 50, immPoison: true, immParalyze: true, hpR: 6, mpR: 15, dr: 3, drEnFrom7Max3: true, int: 1, wis: 1, req: "mage,illusion", safe: 4, p: 1000000, gachaWeight: 0, d: "凝聚安塔瑞斯魔性的長袍，龍魔力如低語般環繞穿戴者。地屬性抗性 +50；免疫中毒；HP 自然恢復量 +6；MP 自然恢復量 +15；智力 +1；精神 +1；傷害減免 +3（強化 +7 起每 +1 再增加 1，最高 +6）。" },
+        "arm_antharas_spring": { n: "安塔瑞斯的泉源", legend: true, type: "arm", slot: "armor", ac: 8, resEarth: 50, immPoison: true, immParalyze: true, hpR: 12, mpR: 8, dr: 3, drEnFrom7Max3: true, str: 1, dex: 1, req: "elf,dark,dragon", safe: 4, p: 1000000, gachaWeight: 0, d: "凝聚安塔瑞斯生命力的皮甲，如泉水般源源不絕地滋養穿戴者。地屬性抗性 +50；免疫中毒；HP 自然恢復量 +12；MP 自然恢復量 +8；力量 +1；敏捷 +1；傷害減免 +3（強化 +7 起每 +1 再增加 1，最高 +6）。" },
+        "arm_antharas_majesty": { n: "安塔瑞斯的霸氣", legend: true, type: "arm", slot: "armor", ac: 9, resEarth: 50, immPoison: true, immParalyze: true, hpR: 20, mpR: 4, dr: 3, drEnFrom7Max3: true, cha: 1, con: 1, req: "royal,dragon", safe: 4, p: 1000000, gachaWeight: 0, d: "凝聚安塔瑞斯威嚴的戰甲，舉手投足間散發王者般的霸氣。地屬性抗性 +50；免疫中毒；HP 自然恢復量 +20；MP 自然恢復量 +4；魅力 +1；體質 +1；傷害減免 +3（強化 +7 起每 +1 再增加 1，最高 +6）。" },
         "wpn_crimson_xbow": { n: "深紅之弩", type: "wpn", isBow: true, ranged: true, rapidfire: 80, w2h: true, dmgS: 3, dmgL: 3, hit: 1, dmgBonus: 0, req: "elf", safe: 6, p: 56000, gachaWeight: 0, procStatus: { kind: "bind", rate: 2, dur: 6 }, d: "染上龍血的深紅十字弓，弦音如龍吟低鳴。" },   // 🕸️ v3.7.75 依規格重寫（原 5/4·命中+5·傷害+5·連射70·妖精+黑妖·15萬）：連射80(一般限定)＋攻擊時 2% 束縛 6 秒（成敗仍看魔法命中／目標魔抗·頭目免疫）
         // ===== 🗼 傲慢之塔：道具／素材／裝備 =====（封印傳送符 item_pride_sealed_* 由 initPrideTalismans 程式化產生）
         "mat_chimera_snake":  { n: "奇美拉之皮(蛇)",   type: "etc", p: 1, c: "text-blue-300", noUse: true, gachaWeight: 0, d: "奇美拉身上蛇之部位的堅韌皮革。可在傲慢之塔入口交給巴姆特，製作 詛咒的皮革(地)。（製作材料）" },
@@ -1379,7 +1379,7 @@ const DB = {
         "mat_cursed_leather_fire":  { n: "詛咒的皮革(火)", type: "etc", p: 1, c: "text-blue-300", noUse: true, gachaWeight: 0, d: "被烈焰之詛咒浸染的皮革。製作 火屬性斗篷 的材料。（製作材料）" },
         "wpn_crystal_dagger": { n: "水晶短劍", type: "wpn", dmgS: 10, dmgL: 4, hit: 0, dmgBonus: 1, spd: 0.6, req: "all", safe: 6, p: 18000, gachaWeight: 10, d: "以整塊水晶細細打磨而成的鋒利匕首，刃緣割裂血肉，攻擊帶有出血。" },
         "arm_pride_medusa_shield": { n: "梅杜莎盾牌", type: "arm", slot: "shield", ac: 2, immStone: true, req: "all", safe: 4, p: 9600, gachaWeight: 10, block: 40, d: "盾面鑲嵌著梅杜莎之眼的圓盾，那凝視至今仍令觸者心生寒意。" },
-        "acc_jenis_ring": { n: "潔尼斯戒指", legend: true, type: "acc", slot: "ring", ac: 0, immPoison: true, req: "all", safe: 0, p: 250000, gachaWeight: 1, d: "潔尼斯女王曾佩於指間的戒指，王者氣度不減。也免疫麻痺。" },
+        "acc_jenis_ring": { n: "潔尼斯戒指", legend: true, type: "acc", slot: "ring", ac: 0, immPoison: true, immParalyze: true, req: "all", safe: 0, p: 250000, gachaWeight: 1, d: "潔尼斯女王曾佩於指間的戒指，王者氣度不減。" },
         "clk_pride_earth": { n: "地屬性斗篷", type: "arm", slot: "cloak", ac: 3, resEarth: 10, mpR: 2, req: "all", safe: 4, p: 150000, gachaWeight: 0 },
         "clk_pride_water": { n: "水屬性斗篷", type: "arm", slot: "cloak", ac: 3, resWater: 10, mpR: 2, req: "all", safe: 4, p: 150000, gachaWeight: 0 },
         "clk_pride_fire":  { n: "火屬性斗篷", type: "arm", slot: "cloak", ac: 3, resFire: 10,  mpR: 2, req: "all", safe: 4, p: 150000, gachaWeight: 0 },
@@ -1785,6 +1785,11 @@ const DB = {
         "acc_bear_ring": { n: "熊戒指", type: "acc", slot: "ring", ac: 0, hpR: 3, resEarth: 10, req: "all", safe: 0, p: 100000, gachaWeight: 1, d: "鑲著熊牙的厚實戒指，蘊含猛獸般堅韌的生命力。" },
         "acc_abyss_ring": { n: "深淵戒指", type: "acc", slot: "ring", ac: 0, mpR: 1, sleepResist: 10, freezeResist: 10, req: "all", safe: 0, p: 100000, gachaWeight: 10, d: "凝望深淵時，深淵也凝望著你；戴上它，神智便不再為寒冷與睡意所惑。" },
         // ===== 🔥 50級試煉擴充：武器與傳說裝備 =====
+        // 黑暗妖精專用匕首，名稱與圖示檔名共用，僅由指定怪物掉落。
+        "wpn_steel_dagger":    { n: "鋼鐵短劍", type: "wpn", dmgS: 6, dmgL: 5, hit: 0, dmgBonus: 0, spd: 0.6, req: "dark", darkDagger: true, safe: 6, p: 8000,  gachaWeight: 0, material: "鐵" },
+        "wpn_wanderer_dagger": { n: "放浪者短劍", type: "wpn", dmgS: 9, dmgL: 6, hit: 0, dmgBonus: 1, spd: 0.6, req: "dark", darkDagger: true, safe: 6, p: 30000, gachaWeight: 0, material: "銀", unBonus: true },
+        "wpn_shadow_dagger":   { n: "影子短劍", type: "wpn", dmgS: 12, dmgL: 10, hit: 0, dmgBonus: 2, spd: 0.6, req: "dark", darkDagger: true, safe: 6, p: 85000, gachaWeight: 0, material: "鐵" },
+        "wpn_jade_dagger":     { n: "翡翠短劍", type: "wpn", dmgS: 10, dmgL: 8, hit: 0, dmgBonus: 3, spd: 0.6, req: "dark", darkDagger: true, safe: 6, p: 200000, gachaWeight: 0, material: "寶石", jadeProc: true },
         "wpn_mithril_dagger": { n: "米索莉短劍", type: "wpn", dmgS: 6, dmgL: 5, hit: 0, dmgBonus: 0, spd: 0.6, req: "all", safe: 6, p: 70000, gachaWeight: 20, unBonus: true, mpR: 3, mdmg: 1, d: "以稀有米索莉鍛成的鋒銳匕首，寒光所及邪物退避。帶出血、對不死 / 狼人加成。" },
         "wpn_ori_dagger": { n: "奧里哈魯根短劍", type: "wpn", dmgS: 7, dmgL: 7, hit: 0, dmgBonus: 2, spd: 0.6, req: "all", safe: 6, p: 80000, gachaWeight: 10, unBonus: true, d: "以傳說金屬奧里哈魯根鍛成的匕首，刃身流轉著聖潔的微光。帶出血、對不死 / 狼人加成。" },
         "wpn_crimson_spear": { n: "深紅長矛", type: "wpn", w2h: true, dmgS: 21, dmgL: 21, hit: 1, dmgBonus: 0, spd: 1.1, req: "knight", safe: 6, p: 89000, gachaWeight: 1, eff: "pierce", pierceChance: 80, unBonus: true, mhp: 50, d: "矛身被無數鮮血浸透成暗紅，貫穿之勢如奔流不可阻擋。" },
@@ -1856,7 +1861,7 @@ const DB = {
         "item_demon_spy":    { n: "妖魔密使首領間諜書", type: "etc", p: 1, c: "text-amber-300", noUse: true, noSell: true, gachaWeight: 0, d: "龍騎士任務道具。可向普洛凱爾兌換龍鱗臂甲或血之渴望書板（1 個）。" },
         "item_yeti_heart":   { n: "雪怪之心", type: "etc", p: 1, c: "text-cyan-300", noUse: true, noSell: true, gachaWeight: 0, d: "龍騎士任務道具。可向普洛凱爾兌換龍騎士斗篷（10 個）。" },
         "item_soulfire_ash": { n: "靈魂之火灰燼", type: "etc", p: 1, c: "text-orange-300", noUse: true, noSell: true, gachaWeight: 0, d: "龍騎士任務道具。50 級試煉第二階段，可向普洛凱爾兌換消滅者鎖鏈劍（1 個）。" },
-        "amr_baphomet": { n: "巴風特盔甲", type: "arm", slot: "armor", ac: 8, immPoison: true, dr: 2, mrPerEn: 1, req: "knight,dragon", safe: 4, p: 225300, legend: true, gachaWeight: 1, d: "自惡魔巴風特身上剝下的傳說重甲，魔氣使穿戴者百毒不侵。" },
+        "amr_baphomet": { n: "巴風特盔甲", type: "arm", slot: "armor", ac: 8, immPoison: true, immParalyze: true, dr: 2, mrPerEn: 1, req: "knight,dragon", safe: 4, p: 225300, legend: true, gachaWeight: 1, d: "自惡魔巴風特身上剝下的傳說重甲，魔氣使穿戴者百毒不侵。" },
         "clk_flame_blood": { n: "炎魔的血光斗篷", type: "arm", slot: "cloak", ac: 5, stealth: true, req: "all", safe: 4, p: 150000, legend: true, gachaWeight: 0, d: "以炎魔鮮血浸染而成的斗篷，纏身時身影隱沒於灼熱的暗影裡。穿戴時等同維持隱身（卸下即失效）。" },
         "clk_fallen": { n: "墮落斗篷", type: "arm", slot: "cloak", ac: 2, mhp: 100, con: 1, req: "dark", safe: 4, p: 150000, legend: true, gachaWeight: 1, d: "墮落者遺落的傳說斗篷，腐朽中仍透出不滅的生命力。" },
         "amr_fallen": { n: "墮落長袍", type: "arm", slot: "armor", ac: 13, mmp: 100, mpR: 5, req: "mage", safe: 0, p: 150000, legend: true, gachaWeight: 1, d: "墮落者的傳說長袍，衣襟間流淌著源源不絕的魔力暗潮。" },
@@ -2079,11 +2084,13 @@ const DB = {
         "bk_elf_steelguard": { type: "skillbk", n: "精靈水晶(鋼鐵防護)", p: 60000, sk: "sk_elf_steelguard", gachaWeight: 1, d: "封存著「鋼鐵防護」精靈之力的水晶，與之共鳴便能領悟其中奧祕。" },
         "bk_elf_watervital": { type: "skillbk", n: "精靈水晶(水之元氣)", p: 4000, sk: "sk_elf_watervital", gachaWeight: 10, d: "封存著「水之元氣」精靈之力的水晶，與之共鳴便能領悟其中奧祕。" },
         // ===== 黑暗精靈水晶（黑暗妖精魔法，賽帝亞販售；潘朵拉抽不到） =====
+        "bk_dark_dualdagger": { type: "skillbk", n: "秘笈 (雙匕首)", p: 10000, sk: "sk_dark_dualdagger", gachaWeight: 0, d: "限 15 級以上黑暗妖精學習。雙持匕首時副手有 15% 機率追擊，每升 5 級加 1%，最高 23%。" },
         "bk_dark_str":       { type: "skillbk", n: "黑暗精靈水晶(力量提升)", p: 500,   sk: "sk_dark_str",       gachaWeight: 0 },
         "bk_dark_mrup":      { type: "skillbk", n: "黑暗精靈水晶(影之防護)", p: 500,   sk: "sk_dark_mrup",      gachaWeight: 0 },
         "bk_dark_stealth":   { type: "skillbk", n: "黑暗精靈水晶(暗隱術)",   p: 500,   sk: "sk_dark_stealth",   gachaWeight: 0 },
         "bk_dark_poison":    { type: "skillbk", n: "黑暗精靈水晶(附加劇毒)", p: 500,   sk: "sk_dark_poison",    gachaWeight: 0 },
         "bk_dark_refine":    { type: "skillbk", n: "黑暗精靈水晶(提煉魔石)", p: 500,   sk: "sk_dark_refine",    gachaWeight: 0 },
+        "bk_dark_misdirection": { type: "skillbk", n: "秘笈 (障眼術)", p: 2500, sk: "sk_dark_misdirection", gachaWeight: 0, d: "限 30 級以上黑暗妖精學習。施放消耗 30 MP，持續 32 秒，施展者自身受到的傷害減少 20%。" },
         "bk_dark_dex":       { type: "skillbk", n: "黑暗精靈水晶(敏捷提升)", p: 2500,  sk: "sk_dark_dex",       gachaWeight: 0 },
         "bk_dark_poisonres": { type: "skillbk", n: "黑暗精靈水晶(毒性抵抗)", p: 2500,  sk: "sk_dark_poisonres", gachaWeight: 0 },
         "bk_dark_burn":      { type: "skillbk", n: "黑暗精靈水晶(燃燒鬥志)", p: 2500,  sk: "sk_dark_burn",      gachaWeight: 0 },
@@ -2172,6 +2179,17 @@ const DB = {
         "arm_bluepirate_armor": { n: "藍海賊皮盔甲", type: "arm", slot: "armor", ac: 5, req: "all", safe: 4, p: 8000, gachaWeight: 40, set: "bluepirate", d: "藍海賊團的皮製盔甲。" },
         "arm_bluepirate_gloves": { n: "藍海賊手套", type: "arm", slot: "gloves", ac: 1, req: "all", safe: 4, p: 7000, gachaWeight: 40, set: "bluepirate", d: "藍海賊團的皮手套。" },
         "arm_bluepirate_cloak": { n: "藍海賊斗篷", type: "arm", slot: "cloak", ac: 2, cha: 1, req: "all", safe: 4, p: 9000, gachaWeight: 20, d: "藍海賊團的航海斗篷，隨海風飄揚。" },
+        "arm_deepbluepirate_helm":   { n: "深藍海賊頭巾", type: "arm", slot: "helm", ac: 3, req: "all", safe: 4, maxEn: 12, p: 6000, gachaWeight: 0, set: "deepbluepirate", d: "深藍海賊團的標誌頭巾。" },
+        "arm_deepbluepirate_armor":  { n: "深藍海賊皮盔甲", type: "arm", slot: "armor", ac: 7, req: "all", safe: 4, maxEn: 12, p: 8000, gachaWeight: 0, set: "deepbluepirate", d: "深藍海賊團的皮製盔甲。" },
+        "arm_deepbluepirate_gloves": { n: "深藍海賊手套", type: "arm", slot: "gloves", ac: 2, req: "all", safe: 4, maxEn: 12, p: 7000, gachaWeight: 0, set: "deepbluepirate", d: "深藍海賊團的皮手套。" },
+        "arm_deepbluepirate_boots":  { n: "深藍海賊長靴", type: "arm", slot: "boots", ac: 3, req: "all", safe: 4, maxEn: 12, p: 6000, gachaWeight: 0, set: "deepbluepirate", d: "深藍海賊團的航海長靴。" },
+        "arm_lizard_helm":       { n: "蜥蜴人頭盔", type: "arm", slot: "helm", ac: 2, mmp: 10, req: "all", safe: 4, maxEn: 12, p: 6000, gachaWeight: 0, set: "lizard", d: "蜥蜴人常戴的頭盔。" },
+        "arm_lizard_sword_helm": { n: "蜥蜴人劍士頭盔", type: "arm", slot: "helm", ac: 3, mmp: 15, req: "all", safe: 4, maxEn: 12, p: 7000, gachaWeight: 0, set: "lizard", lizardBonus: "meleeDmg", d: "蜥蜴人劍士佩戴的戰盔。" },
+        "arm_lizard_bow_helm":   { n: "蜥蜴人弓箭手頭盔", type: "arm", slot: "helm", ac: 3, mmp: 15, req: "all", safe: 4, maxEn: 12, p: 7000, gachaWeight: 0, set: "lizard", lizardBonus: "rangedDmg", d: "蜥蜴人弓箭手佩戴的輕巧頭盔。" },
+        "arm_lizard_mage_helm":  { n: "蜥蜴人魔法師頭盔", type: "arm", slot: "helm", ac: 3, mmp: 15, req: "all", safe: 4, maxEn: 12, p: 7000, gachaWeight: 0, set: "lizard", lizardBonus: "magicDmg", d: "蜥蜴人魔法師佩戴的紋飾頭盔。" },
+        "arm_lizard_armor":      { n: "蜥蜴人盔甲", type: "arm", slot: "armor", ac: 6, mhp: 70, req: "all", safe: 4, maxEn: 12, p: 8000, gachaWeight: 0, set: "lizard", d: "蜥蜴人穿戴的鱗甲。" },
+        "arm_lizard_gloves":     { n: "蜥蜴人手套", type: "arm", slot: "gloves", ac: 1, dex: 1, rangedHit: 1, req: "all", safe: 4, maxEn: 12, p: 7000, gachaWeight: 0, set: "lizard", d: "蜥蜴人用來保護利爪的手套。" },
+        "arm_lizard_boots":      { n: "蜥蜴人長靴", type: "arm", slot: "boots", ac: 2, mpR: 1, req: "all", safe: 4, maxEn: 12, p: 6000, gachaWeight: 0, set: "lizard", d: "蜥蜴人行走於沼澤時穿的長靴。" },
         // ===== 🏴‍☠️ 海賊島 詛咒耳環（裝備欄＝項鍊）＋ 淨化之耳環（裝備欄＝耳環）=====
         "acc_curse_red": { n: "詛咒的紅色耳環", type: "acc", slot: "amulet", ac: 0, req: "all", safe: 0, p: 10000, gachaWeight: 50, d: "纏附紅色詛咒的耳環，雖名為耳環，實際裝於項鍊欄。" },
         "acc_curse_blue": { n: "詛咒的藍色耳環", type: "acc", slot: "amulet", ac: 0, req: "all", safe: 0, p: 10000, gachaWeight: 50, d: "纏附藍色詛咒的耳環，雖名為耳環，實際裝於項鍊欄。" },
@@ -3029,7 +3047,7 @@ const DB = {
             npcs: [
                 { id: "npc_skvati", n: "史克瓦提", title: "雜貨商人", type: "shop", d: "黑暗妖精商人史克瓦提，攤上既有日常所需，也有暗影鍛成的兵刃。販售日常消耗品與基礎的黑暗妖精武器。" },
                 { id: "npc_wh_silent", n: "雷亞斯", title: "倉庫", type: "warehouse", d: "存放物品與金幣，四個存檔角色共用。" },
-                { id: "npc_saedia", n: "賽帝亞", title: "魔法商人", type: "shop", d: "通曉暗影晶體的賽帝亞。販賣黑暗精靈水晶。" },
+                { id: "npc_saedia", n: "賽帝亞", title: "魔法商人", type: "shop", d: "通曉暗影晶體的賽帝亞。販賣黑暗精靈水晶與秘笈 (雙匕首)。" },
                 { id: "npc_kupu", n: "庫普", title: "製作", type: "craft", d: "黑暗妖精的鋒刃巨匠庫普，以銀與暗影鍛造致命之器。鍛造銀與黑暗妖精的鋼爪、雙刀、十字弓。" },
                 { id: "npc_kororanz", n: "可羅蘭斯", title: "製作", type: "craft", d: "鑽研拉斯塔巴德古史的鍛造師可羅蘭斯。集齊封印的歷史書八頁可製成製作武器秘笈，再以軍王／武官武器與聖地遺物等鍛成五件傳說武器。" },
                 { id: "npc_runde", n: "倫得", title: "試煉", type: "quest", darkOnly: true, d: "黑暗妖精的 30 級試煉：達等級後接取任務，呈上以鮮血締結的死亡誓約，換得潛行於暗影中的影子手套。" },
@@ -3069,7 +3087,8 @@ const DB = {
             npcs: [
                 { id: "npc_boni", n: "波尼", title: "雜貨商人", type: "shop", d: "波尼在棧橋邊擺著攤子，販售各種航海日常與消耗品。" },
                 { id: "npc_wh_pirate", n: "庫得", title: "倉庫", type: "warehouse", d: "庫得替往來的海賊看守貨艙，存放物品與金幣，四個存檔角色共用。" },
-                { id: "npc_shimizhe", n: "希米哲", title: "任務", type: "quest", d: "希米哲在岸邊久候，盼著尋回亡子的遺物。帶來 兒子的信、兒子的遺骸、兒子的肖像畫 各一，可兌換 藍海賊頭巾。" }
+                { id: "npc_shimizhe", n: "希米哲", title: "任務", type: "quest", d: "希米哲在岸邊久候，盼著尋回亡子的遺物。帶來 兒子的信、兒子的遺骸、兒子的肖像畫 各一，可兌換 藍海賊頭巾。" },
+                { id: "npc_balan", n: "巴蘭", title: "鐵匠", type: "craft", d: "準備好 +4 藍海賊裝備、黑色血痕、人魚之鱗與四種品質寶石，我就能替你製作同部位的深藍海賊裝備。" }
             ]
         }
 
@@ -3140,7 +3159,7 @@ const DB = {
         "sk_dark_shadow": { n: "黑闇之影", type: "atk", tier: 5, reqM: 20, reqE: 40, mp: 25, dmgType: "magic", status: { kind: "blind", pbase: 150, hit: 5, dur: 20 } },
 
         // 六階魔法 (Lv 24)
-        "sk_zombie": { n: "造屍術", type: "buff", tier: 6, reqM: 24, reqE: 48, mp: 35, dur: 3600, desc: "以死靈魔法喚醒倒下的人形軀殼，使其服從施術者並肩作戰。施術者的力量越成熟，甦醒的亡者也越強韌。", summon: { n: "隨從：人形殭屍", dmgDice: [1, 12], dmgDiv: 5, dmgLvDiv: 20, dmgMult: 0.90, interval: 20, kind: "melee", hitLvOff: 0 } },
+        "sk_zombie": { n: "造屍術", type: "buff", tier: 6, reqM: 24, reqE: 48, mp: 35, dur: 3600, desc: "以死靈魔法喚醒倒下的人形軀殼，使其服從施術者並肩作戰。施術者的力量越成熟，甦醒的亡者也越強韌。裝備死靈之書後，保持自動施放即可在擊敗非建築敵人時喚起骷髏，不消耗 MP。", summon: { n: "隨從：人形殭屍", dmgDice: [1, 12], dmgDiv: 5, dmgLvDiv: 20, dmgMult: 0.90, interval: 20, kind: "melee", hitLvOff: 0 } },
         "sk_haste_spell": { n: "加速術", type: "buff", tier: 6, reqM: 24, reqE: 48, mp: 40, dur: 1200, haste: true, msg: "你感到身體變得非常輕盈。" },
         "sk_cancel": { n: "魔法相消術", type: "heal", tier: 6, reqM: 24, reqE: 48, mp: 40, msg: "你全身上下感到涼意。" },
         "sk_earthquake": { n: "地裂術", type: "atk", tier: 6, reqM: 24, reqE: 48, mp: 25, dmgType: "magic", ele: "earth", dmgDice: [5, 3], dmgBase: 50 },
@@ -3242,9 +3261,11 @@ const DB = {
         "sk_dark_str":      { n: "力量提升", type: "buff", tier: 1, reqD: 15, mp: 10, dur: 960, d: { str: 3 }, msg: "你感到力量湧現。" },
         "sk_dark_mrup":     { n: "影之防護", type: "buff", tier: 1, reqD: 15, mp: 12, dur: 960, d: { mr: 5 }, msg: "暗影包覆了你。" },
         "sk_dark_stealth":  { n: "暗隱術", type: "buff", tier: 1, reqD: 15, mp: 10, dur: 32, darkStealth: true, msg: "你隱沒於暗影之中。" },
+        "sk_dark_dualdagger": { n: "雙匕首", type: "passive", tier: 1, reqD: 15, desc: "主手裝備匕首時，副手可再裝一把匕首。普攻時副手有 15% 機率同時攻擊，獨立判定命中。自 15 級起每升 5 級增加 1 個百分點，55 級達上限 23%。" },
         "sk_dark_poison":   { n: "附加劇毒", type: "buff", tier: 1, reqD: 15, mp: 10, dur: 320, darkPoison: true, msg: "你的武器淬上了劇毒。" },
         "sk_dark_refine":   { n: "提煉魔石", type: "passive", tier: 1, reqD: 15 },
         // 二階（黑暗妖精 Lv30）
+        "sk_dark_misdirection": { n: "障眼術", type: "buff", tier: 2, reqD: 30, mp: 30, dur: 32, damageTakenMult: 0.8, desc: "施展者自身受到的傷害減少 20%。", msg: "幻影擾亂了敵人的視線。" },
         "sk_dark_dex":      { n: "敏捷提升", type: "buff", tier: 2, reqD: 30, mp: 10, dur: 960, d: { dex: 3 }, msg: "你的身手更敏捷了。" },
         "sk_dark_poisonres":{ n: "毒性抵抗", type: "buff", tier: 2, reqD: 30, mp: 20, dur: 320, msg: "你對毒素產生了抵抗。" },
         "sk_dark_burn":     { n: "燃燒鬥志", type: "buff", tier: 2, reqD: 30, mp: 20, dur: 300, msg: "鬥志在你體內燃燒。" },

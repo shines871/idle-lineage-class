@@ -168,7 +168,8 @@ function victimThreatWeight(m, ent, baseWeight) {
     if (!THREAT_ENABLED || !(baseWeight > 0)) return baseWeight;
     let taunt = _ironGuardTauntState(m);
     if (taunt && taunt.key === threatKey(ent)) return 1000000000;   // 其他選敵管線也必定把嘲諷者視為最高仇恨
-    return baseWeight * THREAT_K + threatOf(m, threatKey(ent));
+    const weight = baseWeight * THREAT_K + threatOf(m, threatKey(ent));
+    return typeof infernoThreatWeight === 'function' ? infernoThreatWeight(m, ent, weight) : weight;
 }
 
 // ---------- 七、載入舊存檔時清除 runtime 狀態（正常存檔不改動戰鬥中的仇恨） ----------

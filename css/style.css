@@ -1076,7 +1076,7 @@
 #login-title-layer h1 { margin:0 0 2.5%; font-size:clamp(13px,8cqw,30px); line-height:1.15; color:#f5d46c; }
 /* 更新說明比標題窄，讓編號與長句都留在底圖金框內。 */
 #login-update-notes { box-sizing:border-box; width:82%; margin:0 auto; padding:0 .25em 0 1.5em; list-style:decimal outside; text-align:left; overflow-wrap:anywhere; font-size:clamp(8px,3.4cqw,15px); line-height:1.55; color:#f2e6cc; }
-#login-update-notes li + li { margin-top:.6em; }
+#login-update-notes li + li { margin-top:.4em; }
 #main-menu { position:absolute; z-index:4; left:50.4%; top:48.5%; width:25%; margin:0 !important; display:flex; flex-direction:column; align-items:stretch; gap:clamp(10px,1.45vw,22px) !important; }
 #main-menu.hidden { display:none !important; }
 #main-menu > button {
@@ -1104,6 +1104,22 @@
 #login-version { margin-bottom:3%; font-size:clamp(12px,1.05vw,18px) !important; font-weight:700; color:#f2d77f; }
 #login-disclaimer { max-width:none !important; padding:0 !important; margin:0 !important; font-size:clamp(8px,.6vw,11px) !important; line-height:1.45; color:#eee2c7; }
 
+/* 小橫向保留底圖 4:3 比例，僅裁下方桌面。金框及動畫座標以舞台寬度換算。 */
+@media (max-height: 480px) and (orientation: landscape) {
+    #login-art-stage { width:min(100vw,160dvh); height:min(100dvh,75vw); container-type:inline-size; }
+    #login-bg-image { height:75cqw; max-height:none; }
+    #login-anim-image { top:47.8125cqw; height:27.1875cqw; }
+    #login-title-layer { top:10.6cqw; }
+    #login-title-layer h1 { font-size:8.1cqw; }
+    #login-update-notes { width:86%; font-size:5.1cqw; line-height:1.32; }
+    #login-meta-layer { top:42.2cqw; transform:translateY(-100%); left:5.5%; width:26.1%; container-type:inline-size; }
+    #login-version { margin-bottom:1%; font-size:8.1cqw !important; line-height:1.2; }
+    #login-disclaimer { font-size:5.25cqw !important; line-height:1.25; }
+    #main-menu { left:47%; top:52%; width:32%; transform:translateY(-50%); gap:clamp(7px,2.4dvh,12px) !important; }
+    #main-menu > button { font-size:clamp(12px,2.55cqw,16px) !important; padding:clamp(7px,3dvh,13px) 4px !important; }
+    #main-menu > p { font-size:clamp(9px,1.85cqw,12px) !important; }
+}
+
 /* ===== 🎨 新版技能欄位（4 欄 × 6 排）＋底部 S.power(魔法傷害)/M.resist(MR) 數值 ===== */
 #tab-skill { padding:0 !important; overflow:auto !important; align-items:center; justify-content:flex-start; background:#08090d; }
 .classic-skill-window {
@@ -1125,6 +1141,17 @@
     position:relative; width:100%; height:100%; min-height:100%; display:grid; grid-template-columns:repeat(4,1fr);
     grid-auto-rows:16.666667%; grid-auto-flow:row; align-content:start;
 }
+/* 黑暗妖精的一至三階各有一行標題與兩排技能，保持四欄並完整顯示第三階。 */
+.classic-skill-grid.dark-skill-tiers {
+    grid-template-rows:repeat(3,minmax(15px,.55fr) minmax(0,1fr) minmax(0,1fr));
+}
+.dark-skill-tier {
+    grid-column:1 / -1; display:flex; align-items:center; justify-content:center;
+    color:#c5bba0; background:#181611; border-block:1px solid #4b4231;
+    font-size:clamp(10px,.84vw,13px); line-height:1; font-weight:700;
+}
+.dark-skill-tier.active { color:#ffe69e; background:#32281b; }
+
 .classic-skill-cell {
     position:relative; box-sizing:border-box; display:flex; align-items:center; justify-content:center;
     width:100%; height:100%; min-width:0; min-height:0; padding:2%;
@@ -2052,27 +2079,37 @@ button.classic-skill-cell { cursor:pointer; }
 @media (max-width: 600px) and (orientation: portrait) {
     #creation-screen { align-items: flex-start; justify-content: flex-start; }
 
-    /* Login: retain the artwork while keeping every action comfortably tappable. */
+    /* 直向取原圖左側金框。底圖與動畫等比放大，標題和版權留在框內，選單在框下。 */
     #login-art-stage {
-        width: 100vw;
+        width: min(100vw, max(254px, 54dvh), 460px);
         height: 100dvh;
-        min-height: 640px;
+        min-height: 480px;
+        margin-inline: auto;
         aspect-ratio: auto;
+        container-type: inline-size;
         overflow: hidden;
+        --art-y: clamp(-12cqw, 50dvh - 101cqw, 0px);
     }
-    #login-bg-image { width: 100%; height: 100%; object-fit: cover; object-position: 54% center; opacity: .84; }
-    #login-anim-image { left: -28%; top: 70%; width: 142%; height: 30%; object-fit: fill; opacity: .78; }
-    #login-title-layer { left: 7%; top: 7%; width: 86%; }
-    #login-title-layer h1 { margin-bottom: 8px; font-size: clamp(24px, 7vw, 32px); }
-    #login-update-notes { width: 100%; font-size: 13px; }
+    #login-bg-image { inset:auto; top:var(--art-y); left:0; width:265%; max-width:none; height:198.75cqw; }
+    #login-anim-image {
+        left:0; top:calc(var(--art-y) + 126.703125cqw);
+        width:207.4453125%; max-width:none; height:72.046875cqw;
+    }
+    #login-art-stage::after {
+        content:''; position:absolute; inset:calc(var(--art-y) + 161cqw) 0 0;
+        background:linear-gradient(transparent, #050505 37cqw); pointer-events:none;
+    }
+    #login-title-layer { left:13%; top:calc(var(--art-y) + 27cqw); width:74%; }
+    #login-title-layer h1 { margin-bottom:3%; font-size:8.55cqw; }
+    #login-update-notes { width:100%; font-size:4.95cqw; line-height:1.45; }
     #main-menu {
         left: 8%;
-        top: 31%;
+        top: calc(var(--art-y) + 128cqw + clamp(0px, 50dvh - 92cqw, 32px));
         width: 84%;
-        gap: 12px !important;
+        gap: clamp(8px, 1.45dvh, 12px) !important;
     }
     #main-menu > button {
-        min-height: 48px;
+        min-height: clamp(44px, 7.5dvh, 50px);
         padding: 10px 8px !important;
         font-size: 16px !important;
     }
@@ -2083,9 +2120,15 @@ button.classic-skill-cell { cursor:pointer; }
         font-size: 11px !important;
         line-height: 1.5;
     }
-    #login-meta-layer { left: 8%; top: auto; bottom: 4%; width: 84%; }
-    #login-version { margin-bottom: 6px; font-size: 14px !important; }
-    #login-disclaimer { font-size: 9px !important; line-height: 1.45; }
+    #login-meta-layer { left:14%; top:calc(var(--art-y) + 112cqw); transform:translateY(-100%); width:72%; }
+    #login-version { margin-bottom:1.5%; font-size:3.9cqw !important; }
+    #login-disclaimer { font-size:2.7cqw !important; line-height:1.45; }
+    @media (max-height: 660px) {
+        #login-art-stage { width:min(100vw, max(254px, 53dvh)); --art-y:-12cqw; }
+        #main-menu { top:116cqw; gap:6px !important; }
+        #main-menu > button { min-height:clamp(38px,7.7dvh,44px); padding:8px 4px !important; }
+        #main-menu > p { width:110% !important; margin-left:-5% !important; font-size:10px !important; line-height:1.35; }
+    }
 
     /* Character select: two portrait rows, readable details, then compact actions. */
     #load-select-panel:not(.hidden) {
@@ -3405,3 +3448,25 @@ button.classic-skill-cell { cursor:pointer; }
 #tab-clan .clan-dip-war,    .clan-dip-war    { color: #fca5a5; }                                  /* 我方宣戰：淺紅 */
 #tab-clan .clan-dip-enemy,  .clan-dip-enemy  { color: #fca5a5; }                                  /* 對方宣戰：淺紅 */
 #tab-clan .clan-dip-mutual, .clan-dip-mutual { color: #dc2626; text-shadow: 0 0 6px rgba(220,38,38,.55); }   /* 互相宣戰：深紅＋微光 */
+
+/* 席琳的煉獄 */
+.inf-shrine { background:#211820; color:#e2d5d0; border:1px solid #945346; border-radius:6px; padding:12px; font-size:14px; line-height:1.6; }
+.inf-shrine strong { color:#ffbe92; font-size:17px; }
+.inf-shrine b, .inf-shrine summary span { color:#ffce89; }
+.inf-shrine summary { padding:7px 0; cursor:pointer; color:#ffe0cf; }
+.inf-shrine details { border-top:1px solid #54343d; margin-top:6px; }
+.inf-shrine p, .inf-shrine .inf-row { margin:5px 0; }
+.inf-shrine .inf-row { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:6px; }
+.inf-shrine .inf-switch, .inf-shrine .inf-exchange { width:100%; padding:8px; background:#863626; color:#ffedd2; border:1px solid #d27f50; }
+.inf-shrine button:disabled { opacity:.55; cursor:not-allowed; }
+.inf-shrine button:enabled:hover { filter:brightness(1.18); }
+.inf-shrine button:focus-visible { outline:2px solid #ffe0a8; outline-offset:2px; }
+.inf-shrine h4 { color:#ffce89; border-top:1px solid #54343d; margin:12px 0 5px; padding-top:8px; font-weight:bold; }
+.inf-shrine progress { width:100%; height:8px; display:block; margin:3px 0 10px; accent-color:#ec9950; }
+.inf-shrine .inf-hint { color:#cebdba; font-size:13px; }
+.inf-tiers { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:4px; margin:8px 0; }
+.inf-tiers button { background:#31242c; color:#e8d7d0; padding:6px 0; border:1px solid #725052; border-radius:4px; cursor:pointer; }
+.inf-tiers button[aria-pressed="true"] { color:#ffe3a8; font-weight:bold; border-color:#edac62; background:#633526; box-shadow:inset 0 -2px #edac62; }
+.inf-loot-list { display:flex; flex-wrap:wrap; gap:2px 14px; margin-bottom:7px; color:#decfca; }
+.inf-shrine .inf-exchange { background:#412633; color:#ffe4ca; border-color:#915749; }
+#inferno-hud:not([hidden]) { flex:none; text-align:center; padding:3px 8px; font-size:13px; background:#291824; color:#ffd698; cursor:help; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }

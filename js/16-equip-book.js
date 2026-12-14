@@ -91,7 +91,7 @@ function equipCatKey(id, d) {
         if (d.qigu) return 'qigu';
         if (d.chainsword) return 'chainsword';
         if (typeof isWandWeapon === 'function' && isWandWeapon(d)) return 'wand';
-        if (typeof WAND_LIGHTARROW_IDS !== 'undefined' && WAND_LIGHTARROW_IDS.indexOf(id) >= 0) return 'wand';   // 🔮 共鳴法器（惡魔鐮刀＝單手魔杖／漆黑水晶球等）歸魔杖
+        if (typeof WAND_LIGHTARROW_IDS !== 'undefined' && WAND_LIGHTARROW_IDS.indexOf(id) >= 0) return 'wand';   // 🔮 共鳴法器（惡魔魔杖＝單手魔杖／漆黑水晶球等）歸魔杖
         let tags = (typeof getWeaponTags === 'function') ? getWeaponTags(id) : [];
         if (tags.indexOf('武士刀') >= 0) return 'katana';
         if (tags.indexOf('雙刀') >= 0) return 'dual';
