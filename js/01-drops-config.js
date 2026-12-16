@@ -2364,117 +2364,120 @@ function tradNoScrolls(){ return false; }
 // 對應表是固定存檔 ID 的來源；往後新增其他遺物也不能移除已發布的物品定義。
 // 同名怪物共用 MOB_DROPS；只列可實際結算掉落的最終形態，不為 NPC、建築或寶箱產物。
 const RELIC_PHYS_DR_CAP = 60; // 主角及傭兵共用的單次普攻減傷上限
-// 依序為怪物 ID、原型裝備 ID、特效、飾品定位。物品與掉落沿用原 ID。
+// 怪物 ID、原型裝備 ID、特效、飾品定位、基礎加成調整量（正負值只分配遺物加成）。
+// 武器按小型與大型各半估算。兩邊骰面各 +2 約等於固定傷害 +1，亦可換命中 +2。魔法點數與魔傷互換。
+// 防具與飾品以 HP 10 為一份，約當 AC 1、減傷 0.5、MR 2、MP 10、HP 回復 2 或 MP 回復 1。
+// 攻擊飾品每份可換額外傷害 1 或額外命中 2，魔法飾品每份可換魔法命中 1。
 const RELIC_EQUIPMENT_VARIANTS = [
-    ["skel_spear","wpn_4","slow"], // 骷髏槍兵 → 矛
-    ["ant_giant_white","arm_108","mend"], // 巨大白螞蟻 → 塔盾
-    ["tomb_guardian","arm_108","spines"], // 墳墓守護者 → 塔盾
-    ["sanct_cursed_fighter","wpn_dual_spike","disease"], // 受詛咒的黑暗妖精鬥士 → 尖刺雙刀
-    ["sanct_cursed_mage","amr_darkmage_robe","spirit"], // 受詛咒的黑暗妖精法師 → 黑法師長袍
-    ["sanct_cursed_knight","wpn_sword_rasta","silence"], // 受詛咒的黑暗妖精騎士 → 拉斯塔巴德長劍
-    ["sanct_scavenger","wpn_claw_steel","poison"], // 食腐獸 → 鋼鐵鋼爪
-    ["sanct_tethys","arm_stone_glove","bastion"], // 特提斯 → 石製手套
-    ["iv_armor","amr_plate","ironWard"], // 象牙塔活鎧甲 → 金屬盔甲
-    ["demon_assassin","wpn_dagger_rasta","openingVenom"], // 魔族暗殺團 → 拉斯塔巴德短劍
-    ["ant_kama_nan","glv_fire_spirit","emberguard"], // 喀瑪南 → 火靈手套
-    ["flame_baless","wpn_powerless_baless","flame"], // 炎魔的巴列斯 → 失去魔力的巴列斯魔杖
-    ["ant_kama_flame","glv_water_spirit","coldguard"], // 喀瑪焰 → 水靈手套
-    ["thebes_anus","blt_thebes_osiris","rebirth","續航"], // 底比斯 阿努斯 → 底比斯歐西里斯腰帶
-    ["pride_small_phantom","shd_illu_book","mirror"], // 小幻象眼魔 → 幻術士法書
-    ["sanct_wyvern","clk_pride_wind","stormguard"], // 翼龍 → 風屬性斗篷
-    ["de_elder_captain","wpn_dual_spike","vanguard"], // 拉斯塔巴德近衛隊隊長 → 尖刺雙刀
-    ["death_priest_baphomet","amr_priest","ritualWard"], // 死亡的司祭(巴風特) → 神官法袍
-    ["chaos_priest_beast","wpn_hate_claw","disease"], // 混沌的司祭(野獸) → 恨之鋼爪
-    ["iv_deathsword","wpn_dark_sword","deathChill"], // 象牙塔死亡之劍 → 黑暗之劍
-    ["iv_chimera","amr_centipede","chimeraWard"], // 象牙塔奇美拉 → 金屬蜈蚣皮盔甲
-    ["iv_elder","acc_125","sageWard","魔法"], // 象牙塔長者 → 長老項鍊
-    ["iv_lightball","rng_wind","staticWard","攻擊"], // 象牙塔閃電球 → 風靈戒指
-    ["abyss_water","glv_water_spirit","abyssSpring"], // 深淵水靈 → 水靈手套
-    ["abyss_fire","glv_fire_spirit","abyssEmber"], // 深淵火靈 → 火靈手套
-    ["abyss_wind","glv_wind_spirit","galeGrip"], // 深淵風靈 → 風靈手套
-    ["pride_iris_mob","arm_99","fierceGrip"], // 艾莉絲 → 力量手套
-    ["pride_terror_zombie_king","arm_99","decayWard"], // 恐怖的殭屍王 → 力量手套
-    ["iv_lamia","acc_131","purify","續航"], // 象牙塔蛇女 → 靈魂腰帶
-    ["thebes_anus_b","blt_thebes_osiris","obsidianSpikes","攻擊"], // 底比斯 阿努斯(黑) → 底比斯歐西里斯腰帶
-    ["pride_marcus_vampire","wpn_chain_bloodthirst","vampire"], // 馬昆斯吸血鬼 → 嗜血者鎖鏈劍
-    ["tomb_guardian_giant","arm_108","spines"], // 巨大墳墓守護者 → 塔盾
-    ["iv_blackelder","wpn_witchwand","thunder"], // 象牙塔黑長者 → 巫術魔法杖
-    ["flame_avatar","wpn_demon_axe","fireball"], // 炎魔的分身 → 惡魔斧頭
-    ["iv_reaper","glv_reaper","deathWard"], // 象牙塔死神 → 死神之手
-    ["iv_blackmage","acc_demonbane","hexWard","魔法"], // 象牙塔黑魔法師 → 滅魔戒指
-    ["iv_shadow","clk_dark","shadowWard"], // 象牙塔影魔 → 黑暗斗篷
-    ["thebes_bas","blt_thebes_osiris","goldWard","防禦"], // 底比斯 巴斯 → 底比斯歐西里斯腰帶
-    ["pride_mummy_king_mob","rng_earth","mummyWard","續航"], // 木乃伊王 → 地靈戒指
-    ["iv_flameslave","shd_priest_book","flameguard"], // 象牙塔炎魔的奴隸 → 神官魔法書
-    ["iv_spirit","amr_robe","spiritWard"], // 象牙塔惡靈 → 綿質長袍
-    ["iv_imp","wpn_demon_axe","impFlame"], // 象牙塔小惡魔 → 惡魔斧頭
-    ["iv_baless","wpn_powerless_baless","burst"], // 象牙塔巴列斯之影 → 失去魔力的巴列斯魔杖
-    ["thebes_bas_r","blt_thebes_osiris","redWard","攻擊"], // 底比斯 巴斯(紅) → 底比斯歐西里斯腰帶
-    ["pride_earth_king","rng_earth","earthWard","防禦"], // 土精靈王 → 地靈戒指
-    ["pride_water_king","rng_water","waterWard","續航"], // 水精靈王 → 水靈戒指
-    ["pride_fire_king","rng_fire","flameReprisal","攻擊"], // 火精靈王 → 火靈戒指
-    ["pride_wind_king","rng_wind","galeWard","攻擊"], // 風精靈王 → 風靈戒指
-    ["iv_hatin","wpn_demon_sword","lightning"], // 哈汀之影 → 惡魔之劍
-    ["pride_vander_mob","wpn_siruge","stun"], // 騎士范德 → 瑟魯基之劍
-    ["pride_phantom_boss","wpn_crystal_dagger","stone"], // 不幸的幻象眼魔 → 水晶短劍
-    ["pride_jenis","acc_138","purify","防禦"], // 扭曲的潔尼斯女王 → 守護皮帶
-    ["pride_vampire_boss","arm_87","rebirth"], // 恐怖的吸血鬼 → 保護者斗篷
-    ["iv_wing","clk_pride_wind","wingWard"], // 象牙塔翼魔 → 風屬性斗篷
-    ["flame_demon","wpn_hate_claw","fireClaws"], // 炎魔的惡魔 → 恨之鋼爪
-    ["de_king_slayer","wpn_assassin_mark","deepVenom"], // 暗殺軍王史雷佛 → 暗殺軍王之痕
-    ["iv_baphomet","wpn_powerless_baphomet","earthquake"], // 象牙塔巴風特之影 → 失去魔力的巴風特魔杖
-    ["ant_earth_wild_dragon","armguard_dragonscale","scaleWard"], // 大地荒龍 → 龍鱗臂甲
-    ["ant_kama_nan_king","glv_fire_spirit","emberguard"], // 喀瑪南王 → 火靈手套
-    ["ant_kama_flame_king","glv_water_spirit","coldguard"], // 喀瑪焰王 → 水靈手套
-    ["pride_zombie_king","blt_mr","graveWard","防禦"], // 死亡的殭屍王 → 抗魔皮帶
-    ["iv_flameshadow","clk_pride_fire","flameWard"], // 象牙塔炎魔之影 → 火屬性斗篷
-    ["iv_demonshadow","wpn_demon_dual","darkWave"], // 象牙塔惡魔之影 → 惡魔雙刀
-    ["de_king_baranka","wpn_baranka_claw","broken"], // 魔獸軍王巴蘭卡 → 魔獸軍王之爪
-    ["flameshadow_guard_baphomet","shd_priest_book","mend"], // 火焰之影親衛隊(巴風特) → 神官魔法書
-    ["pride_mummy_king","rng_earth","entomb","防禦"], // 不死的木乃伊王 → 地靈戒指
-    ["pride_panther_boss","wpn_claw_abyss","ambush"], // 地獄的黑豹 → 暗黑鋼爪
-    ["pride_iris_boss","arm_99","mirror"], // 冷酷的艾莉絲 → 力量手套
-    ["de_king_laia","amr_laia_robe","witchWard"], // 法令軍王蕾雅 → 蕾雅長袍
-    ["abyss_lord","acc_abyss_ring","spirit","魔法"], // 深淵之主 → 深淵戒指
-    ["fallen_boss","blt_mr","fallenWard","續航"], // 墮落 → 抗魔皮帶
-    ["phoenix","wpn_redflame_bow","fireball"], // 不死鳥 → 赤焰之弓
-    ["ant_kama_king","wpn_qigu_obsidian","earthquake"], // 喀瑪王 → 黑曜石奇古獸
-    ["giant_ancient","wpn_greatsword","giantBoulder"], // 古代巨人 → 巨劍
-    ["ant_queen","wpn_ancient_elf_xbow","poison"], // 巨蟻女皇 → 古代妖精弩槍
-    ["ice_demon","wpn_crystal_dagger","freeze"], // 冰魔 → 水晶短劍
-    ["death_boss","wpn_iron_axehead","lastBreath"], // 死亡 → 鐵斧頭
-    ["thebes_anubis","blt_thebes_osiris","scaleOfSouls","魔法"], // 底比斯 阿努比斯 → 底比斯歐西里斯腰帶
-    ["thebes_horus","amu_int","stormguard","魔法"], // 底比斯 賀洛斯 → 智力項鍊
-    ["de_king_heruby","shd_priest_book","mend"], // 冥法軍王海露拜 → 神官魔法書
-    ["chaos_boss","wpn_chaos_thorn","disease"], // 混沌 → 混沌之刺
-    ["nm_034","wpn_2hsword","flame"], // 惡魔 → 雙手劍
-    ["ice_queen","glv_crystal","iceMirror"], // 冰之女王 → 水晶手套
-    ["pride_vander_boss","wpn_siruge","stun"], // 闇黑的騎士范德 → 瑟魯基之劍
-    ["de_elder_kina","amr_laia_robe","arcaneVeil"], // 長老．琪娜 → 蕾雅長袍
-    ["pride_lich_boss","clk_silver_light","spirit"], // 不滅的巫妖 → 銀光斗篷
-    ["pride_reaper_boss","wpn_dual_abyss","vampire"], // 邪惡的鐮刀死神 → 暗黑雙刀
-    ["de_elder_adiel","glv_dark","shadowStep"], // 長老．艾迪爾 → 黑暗手套
-    ["de_elder_batas","wpn_dual_spike","fracture"], // 長老．巴塔斯 → 尖刺雙刀
-    ["de_elder_balos","wpn_red_crystalwand","stormMark"], // 長老．巴洛斯 → 紅水晶魔杖
-    ["de_elder_taimas","wpn_blood_2hsword","bloodPact"], // 長老．泰瑪斯 → 血色巨劍
-    ["lindvior","clk_pride_wind","dragonWind"], // 林德拜爾 → 風屬性斗篷
-    ["de_elder_andis","wpn_official_blade","silentBlade"], // 長老．安迪斯 → 武官之刃
-    ["de_elder_ramas","wpn_claw_dark","venomClaw"], // 長老．拉曼斯 → 黑暗鋼爪
-    ["fafurion","acc_131","dragonTide","續航"], // 法利昂 → 靈魂腰帶
-    ["antaras","amr_plate","dragonStone"], // 安塔瑞斯 → 金屬盔甲
-    ["valakas","wpn_qigu_resonance","dragonFlame"], // 巴拉卡斯 → 共鳴奇古獸
-    ["ant_antharas_mad","wpn_claw_abyss","madClaw"], // 被侵蝕的瘋狂安塔瑞斯 → 暗黑鋼爪
-    ["de_elder_balud","wpn_red_crystalwand","searingMark"], // 長老．巴陸德 → 紅水晶魔杖
-    ["sanct_giltas","wpn_official_blade","riftJudgement"], // 吉爾塔斯 → 武官之刃
+    ["skel_spear","wpn_4","slow",null, { dmgL: 2, hit: 1, dmgBonus: -1 }], // 骷髏槍兵 → 矛
+    ["ant_giant_white","arm_108","mend",null, { ac: -1, mr: -1, mhp: 15 }], // 巨大白螞蟻 → 塔盾
+    ["tomb_guardian","arm_108","spines",null, { ac: 1, mr: -2 }], // 墳墓守護者 → 塔盾
+    ["sanct_cursed_fighter","wpn_dual_spike","disease",null, { dmgS: 1, dmgL: -1, hit: 2, dmgBonus: -1 }], // 受詛咒的黑暗妖精鬥士 → 尖刺雙刀
+    ["sanct_cursed_mage","amr_darkmage_robe","spirit",null, { ac: -1, mr: 4, mhp: -10 }], // 受詛咒的黑暗妖精法師 → 黑法師長袍
+    ["sanct_cursed_knight","wpn_sword_rasta","silence",null, { dmgS: 3, dmgL: -1, hit: 1, dmgBonus: -1 }], // 受詛咒的黑暗妖精騎士 → 拉斯塔巴德長劍
+    ["sanct_scavenger","wpn_claw_steel","poison",null, { dmgS: 2, dmgL: -2, hit: 2, dmgBonus: -1 }], // 食腐獸 → 鋼鐵鋼爪
+    ["sanct_tethys","arm_stone_glove","bastion",null, { dr: 1, mr: -3, mhp: -5 }], // 特提斯 → 石製手套
+    ["iv_armor","amr_plate","ironWard",null, { ac: 1, dr: 1, mr: -4, mhp: -10 }], // 象牙塔活鎧甲 → 金屬盔甲
+    ["demon_assassin","wpn_dagger_rasta","openingVenom",null, { dmgS: 2, dmgL: -2, hit: 2, dmgBonus: -1 }], // 魔族暗殺團 → 拉斯塔巴德短劍
+    ["ant_kama_nan","glv_fire_spirit","emberguard",null, { ac: 1, mr: -3, mhp: 5 }], // 喀瑪南 → 火靈手套
+    ["flame_baless","wpn_powerless_baless","flame",null, { dmgS: 1, dmgL: -3, hit: -1, dmgBonus: 1, extraMp: -1, mdmg: 1 }], // 炎魔的巴列斯 → 失去魔力的巴列斯魔杖
+    ["ant_kama_flame","glv_water_spirit","coldguard",null, { ac: -1, mr: 4, mhp: -10 }], // 喀瑪焰 → 水靈手套
+    ["thebes_anus","blt_thebes_osiris","rebirth","續航", { mhp: 15, mmp: -5, mpR: -1 }], // 底比斯 阿努斯 → 底比斯歐西里斯腰帶
+    ["pride_small_phantom","shd_illu_book","mirror",null, { ac: -1, dr: -1, mr: 5, mhp: 5 }], // 小幻象眼魔 → 幻術士法書
+    ["sanct_wyvern","clk_pride_wind","stormguard",null, { ac: 1, mr: -1, mhp: -5 }], // 翼龍 → 風屬性斗篷
+    ["de_elder_captain","wpn_dual_spike","vanguard",null, { dmgL: 4, dmgBonus: -1 }], // 拉斯塔巴德近衛隊隊長 → 尖刺雙刀
+    ["death_priest_baphomet","amr_priest","ritualWard",null, { ac: -1, dr: -1, mr: 3, mhp: 15 }], // 死亡的司祭(巴風特) → 神官法袍
+    ["chaos_priest_beast","wpn_hate_claw","disease",null, { dmgS: -1, dmgL: 3, hit: 1, dmgBonus: -1 }], // 混沌的司祭(野獸) → 恨之鋼爪
+    ["iv_deathsword","wpn_dark_sword","deathChill",null, { dmgS: -3, dmgL: -1, hit: -2, dmgBonus: 2 }], // 象牙塔死亡之劍 → 黑暗之劍
+    ["iv_chimera","amr_centipede","chimeraWard",null, { dr: 1, mr: -3, mhp: -5 }], // 象牙塔奇美拉 → 金屬蜈蚣皮盔甲
+    ["iv_elder","acc_125","sageWard","魔法", { mr: 2, mmp: -10 }], // 象牙塔長者 → 長老項鍊
+    ["iv_lightball","rng_wind","staticWard","攻擊", { extraHit: 2, extraDmg: -1 }], // 象牙塔閃電球 → 風靈戒指
+    ["abyss_water","glv_water_spirit","abyssSpring",null, { ac: -1, dr: -1, mr: 2, mhp: 20 }], // 深淵水靈 → 水靈手套
+    ["abyss_fire","glv_fire_spirit","abyssEmber",null, { ac: -1, dr: 1, mr: -2 }], // 深淵火靈 → 火靈手套
+    ["abyss_wind","glv_wind_spirit","galeGrip",null, { ac: 2, dr: -1 }], // 深淵風靈 → 風靈手套
+    ["pride_iris_mob","arm_99","fierceGrip",null, { ac: 2, mr: -2, mhp: -10 }], // 艾莉絲 → 力量手套
+    ["pride_terror_zombie_king","arm_99","decayWard",null, { ac: -2, mr: -1, mhp: 25 }], // 恐怖的殭屍王 → 力量手套
+    ["iv_lamia","acc_131","purify","續航", { mhp: -15, mmp: 5, mpR: 1 }], // 象牙塔蛇女 → 靈魂腰帶
+    ["thebes_anus_b","blt_thebes_osiris","obsidianSpikes","攻擊", { extraHit: -2, mhp: 10 }], // 底比斯 阿努斯(黑) → 底比斯歐西里斯腰帶
+    ["pride_marcus_vampire","wpn_chain_bloodthirst","vampire",null, { dmgS: -3, dmgL: 1, hit: 1 }], // 馬昆斯吸血鬼 → 嗜血者鎖鏈劍
+    ["tomb_guardian_giant","arm_108","spines",null, { ac: 1, dr: 1, mr: -3, mhp: -15 }], // 巨大墳墓守護者 → 塔盾
+    ["iv_blackelder","wpn_witchwand","thunder",null, { dmgS: -1, dmgL: 1, hit: 2, dmgBonus: -1 }], // 象牙塔黑長者 → 巫術魔法杖
+    ["flame_avatar","wpn_demon_axe","fireball",null, { dmgS: -2, dmgL: 2 }], // 炎魔的分身 → 惡魔斧頭
+    ["iv_reaper","glv_reaper","deathWard",null, { dr: -1, mr: 1, mhp: 15 }], // 象牙塔死神 → 死神之手
+    ["iv_blackmage","acc_demonbane","hexWard","魔法", { magicHit: 1, mmp: -10 }], // 象牙塔黑魔法師 → 滅魔戒指
+    ["iv_shadow","clk_dark","shadowWard",null, { ac: 1, mr: 1, mhp: -15 }], // 象牙塔影魔 → 黑暗斗篷
+    ["thebes_bas","blt_thebes_osiris","goldWard","防禦", { ac: -1, mr: 2 }], // 底比斯 巴斯 → 底比斯歐西里斯腰帶
+    ["pride_mummy_king_mob","rng_earth","mummyWard","續航", { mhp: -5, mmp: -5, hpR: 2 }], // 木乃伊王 → 地靈戒指
+    ["iv_flameslave","shd_priest_book","flameguard",null, { mr: 3, mhp: -15 }], // 象牙塔炎魔的奴隸 → 神官魔法書
+    ["iv_spirit","amr_robe","spiritWard",null, { ac: -1, mr: -2, mhp: 20 }], // 象牙塔惡靈 → 綿質長袍
+    ["iv_imp","wpn_demon_axe","impFlame",null, { dmgS: 2, dmgL: -2 }], // 象牙塔小惡魔 → 惡魔斧頭
+    ["iv_baless","wpn_powerless_baless","burst",null, { dmgS: 1, dmgL: -1, hit: -2, dmgBonus: 1 }], // 象牙塔巴列斯之影 → 失去魔力的巴列斯魔杖
+    ["thebes_bas_r","blt_thebes_osiris","redWard","攻擊", { extraDmg: 1, mhp: -10 }], // 底比斯 巴斯(紅) → 底比斯歐西里斯腰帶
+    ["pride_earth_king","rng_earth","earthWard","防禦", { ac: 1, mr: -1, mhp: -5 }], // 土精靈王 → 地靈戒指
+    ["pride_water_king","rng_water","waterWard","續航", { mhp: 5, mmp: 5, hpR: -2 }], // 水精靈王 → 水靈戒指
+    ["pride_fire_king","rng_fire","flameReprisal","攻擊", { extraHit: 1, mhp: -5 }], // 火精靈王 → 火靈戒指
+    ["pride_wind_king","rng_wind","galeWard","攻擊", { extraHit: -1, mhp: 5 }], // 風精靈王 → 風靈戒指
+    ["iv_hatin","wpn_demon_sword","lightning",null, { dmgL: 4, dmgBonus: -1 }], // 哈汀之影 → 惡魔之劍
+    ["pride_vander_mob","wpn_siruge","stun",null, { dmgS: 1, dmgL: -1, hit: 2, dmgBonus: -1 }], // 騎士范德 → 瑟魯基之劍
+    ["pride_phantom_boss","wpn_crystal_dagger","stone",null, { dmgS: -1, dmgL: 5, dmgBonus: -1 }], // 不幸的幻象眼魔 → 水晶短劍
+    ["pride_jenis","acc_138","purify","防禦", { ac: -1, mr: -2, mhp: 20 }], // 扭曲的潔尼斯女王 → 守護皮帶
+    ["pride_vampire_boss","arm_87","rebirth",null, { ac: -2, mr: -2, mhp: 30 }], // 恐怖的吸血鬼 → 保護者斗篷
+    ["iv_wing","clk_pride_wind","wingWard",null, { ac: 1, mr: -4, mhp: 10 }], // 象牙塔翼魔 → 風屬性斗篷
+    ["flame_demon","wpn_hate_claw","fireClaws",null, { dmgS: 1, dmgL: -1, hit: -2, dmgBonus: 1 }], // 炎魔的惡魔 → 恨之鋼爪
+    ["de_king_slayer","wpn_assassin_mark","deepVenom",null, { dmgS: 3, dmgL: -3, hit: 2, dmgBonus: -1 }], // 暗殺軍王史雷佛 → 暗殺軍王之痕
+    ["iv_baphomet","wpn_powerless_baphomet","earthquake",null, { dmgS: -1, dmgL: 3, hit: 1, dmgBonus: -1, extraMp: 1, mdmg: -1 }], // 象牙塔巴風特之影 → 失去魔力的巴風特魔杖
+    ["ant_earth_wild_dragon","armguard_dragonscale","scaleWard",null, { ac: 2, mr: -3, mhp: -5 }], // 大地荒龍 → 龍鱗臂甲
+    ["ant_kama_nan_king","glv_fire_spirit","emberguard",null, { ac: 1, dr: 1, mr: -4, mhp: -10 }], // 喀瑪南王 → 火靈手套
+    ["ant_kama_flame_king","glv_water_spirit","coldguard",null, { ac: -2, mr: 1, mhp: 15 }], // 喀瑪焰王 → 水靈手套
+    ["pride_zombie_king","blt_mr","graveWard","防禦", { ac: 1, mhp: -10 }], // 死亡的殭屍王 → 抗魔皮帶
+    ["iv_flameshadow","clk_pride_fire","flameWard",null, { ac: -1, mr: 4, mhp: -10 }], // 象牙塔炎魔之影 → 火屬性斗篷
+    ["iv_demonshadow","wpn_demon_dual","darkWave",null, { dmgS: -3, dmgL: -1, hit: -2, dmgBonus: 2 }], // 象牙塔惡魔之影 → 惡魔雙刀
+    ["de_king_baranka","wpn_baranka_claw","broken",null, { dmgS: -2, dmgL: 4, hit: -1 }], // 魔獸軍王巴蘭卡 → 魔獸軍王之爪
+    ["flameshadow_guard_baphomet","shd_priest_book","mend",null, { ac: -2, mr: -1, mhp: 25 }], // 火焰之影親衛隊(巴風特) → 神官魔法書
+    ["pride_mummy_king","rng_earth","entomb","防禦", { mr: 1, mhp: -5 }], // 不死的木乃伊王 → 地靈戒指
+    ["pride_panther_boss","wpn_claw_abyss","ambush",null, { dmgS: 4, dmgL: -4, hit: -2, dmgBonus: 1 }], // 地獄的黑豹 → 暗黑鋼爪
+    ["pride_iris_boss","arm_99","mirror",null, { mr: 3, mhp: -15 }], // 冷酷的艾莉絲 → 力量手套
+    ["de_king_laia","amr_laia_robe","witchWard",null, { dr: -1, mr: 5, mhp: -5 }], // 法令軍王蕾雅 → 蕾雅長袍
+    ["abyss_lord","acc_abyss_ring","spirit","魔法", { magicHit: -1, mr: 2 }], // 深淵之主 → 深淵戒指
+    ["fallen_boss","blt_mr","fallenWard","續航", { mhp: -10, mmp: 5, hpR: -1, mpR: 1 }], // 墮落 → 抗魔皮帶
+    ["phoenix","wpn_redflame_bow","fireball",null, { dmgS: -4, dmgL: 2, hit: -1, dmgBonus: 1 }], // 不死鳥 → 赤焰之弓
+    ["ant_kama_king","wpn_qigu_obsidian","earthquake",null, { dmgS: -3, dmgL: 3, extraMp: 1, mdmg: -1 }], // 喀瑪王 → 黑曜石奇古獸
+    ["giant_ancient","wpn_greatsword","giantBoulder",null, { dmgS: -1, dmgL: 7, hit: -1, dmgBonus: -1 }], // 古代巨人 → 巨劍
+    ["ant_queen","wpn_ancient_elf_xbow","poison",null, { dmgS: 4, dmgL: -2, hit: 1, dmgBonus: -1 }], // 巨蟻女皇 → 古代妖精弩槍
+    ["ice_demon","wpn_crystal_dagger","freeze",null, { dmgS: 1, dmgL: -1, hit: 2, dmgBonus: -1 }], // 冰魔 → 水晶短劍
+    ["death_boss","wpn_iron_axehead","lastBreath",null, { dmgS: 3, dmgL: -3, hit: -2, dmgBonus: 1 }], // 死亡 → 鐵斧頭
+    ["thebes_anubis","blt_thebes_osiris","scaleOfSouls","魔法", { magicHit: -1, mr: -2, mmp: 20 }], // 底比斯 阿努比斯 → 底比斯歐西里斯腰帶
+    ["thebes_horus","amu_int","stormguard","魔法", { magicHit: 1, mr: -2 }], // 底比斯 賀洛斯 → 智力項鍊
+    ["de_king_heruby","shd_priest_book","mend",null, { mr: 2, mhp: -10 }], // 冥法軍王海露拜 → 神官魔法書
+    ["chaos_boss","wpn_chaos_thorn","disease",null, { dmgS: -2, dmgL: 2, hit: -2, dmgBonus: 1 }], // 混沌 → 混沌之刺
+    ["nm_034","wpn_2hsword","flame",null, { dmgS: -2, dmgL: -4, hit: -1, dmgBonus: 2 }], // 惡魔 → 雙手劍
+    ["ice_queen","glv_crystal","iceMirror",null, { ac: -1, mr: 4, mhp: -10 }], // 冰之女王 → 水晶手套
+    ["pride_vander_boss","wpn_siruge","stun",null, { dmgS: -1, dmgL: 1, hit: -2, dmgBonus: 1 }], // 闇黑的騎士范德 → 瑟魯基之劍
+    ["de_elder_kina","amr_laia_robe","arcaneVeil",null, { mr: 2, mhp: -10 }], // 長老．琪娜 → 蕾雅長袍
+    ["pride_lich_boss","clk_silver_light","spirit",null, { ac: -2, mr: 5, mhp: -5 }], // 不滅的巫妖 → 銀光斗篷
+    ["pride_reaper_boss","wpn_dual_abyss","vampire",null, { dmgS: 1, dmgL: -3, hit: -1, dmgBonus: 1 }], // 邪惡的鐮刀死神 → 暗黑雙刀
+    ["de_elder_adiel","glv_dark","shadowStep",null, { ac: 2, mhp: -20 }], // 長老．艾迪爾 → 黑暗手套
+    ["de_elder_batas","wpn_dual_spike","fracture",null, { dmgS: -2, dmgL: 4, hit: -1 }], // 長老．巴塔斯 → 尖刺雙刀
+    ["de_elder_balos","wpn_red_crystalwand","stormMark",null, { dmgS: 6, hit: 1, dmgBonus: -2, extraMp: 1, mdmg: -1 }], // 長老．巴洛斯 → 紅水晶魔杖
+    ["de_elder_taimas","wpn_blood_2hsword","bloodPact",null, { dmgS: 3, dmgL: -3, hit: 2, dmgBonus: -1 }], // 長老．泰瑪斯 → 血色巨劍
+    ["lindvior","clk_pride_wind","dragonWind",null, { ac: 2, mr: -3, mhp: -5 }], // 林德拜爾 → 風屬性斗篷
+    ["de_elder_andis","wpn_official_blade","silentBlade",null, { dmgS: 6, dmgL: -2, hit: 2, dmgBonus: -2 }], // 長老．安迪斯 → 武官之刃
+    ["de_elder_ramas","wpn_claw_dark","venomClaw",null, { dmgS: 2, dmgL: -2, hit: 2, dmgBonus: -1 }], // 長老．拉曼斯 → 黑暗鋼爪
+    ["fafurion","acc_131","dragonTide","續航", { mhp: 10, mmp: -5, hpR: 1, mpR: -1 }], // 法利昂 → 靈魂腰帶
+    ["antaras","amr_plate","dragonStone",null, { ac: 2, mr: -5, mhp: 5 }], // 安塔瑞斯 → 金屬盔甲
+    ["valakas","wpn_qigu_resonance","dragonFlame",null, { dmgS: 3, dmgL: -3, extraMp: -1, mdmg: 1 }], // 巴拉卡斯 → 共鳴奇古獸
+    ["ant_antharas_mad","wpn_claw_abyss","madClaw",null, { dmgS: -6, dmgL: 2, dmgBonus: 1 }], // 被侵蝕的瘋狂安塔瑞斯 → 暗黑鋼爪
+    ["de_elder_balud","wpn_red_crystalwand","searingMark",null, { dmgS: -6, hit: -1, dmgBonus: 2, extraMp: -1, mdmg: 1 }], // 長老．巴陸德 → 紅水晶魔杖
+    ["sanct_giltas","wpn_official_blade","riftJudgement",null, { dmgS: -6, hit: -1, dmgBonus: 2 }], // 吉爾塔斯 → 武官之刃
     // 黑暗妖精匕首。各自追加一件遺物，保留同怪原有的掉落。
-    ["nm_022","wpn_steel_dagger","steelChisel"], // 鋼鐵高崙 Lv35
-    ["lava_golem","wpn_steel_dagger","moltenEdge"], // 熔岩高崙 Lv43
-    ["de_gate_patrol","wpn_wanderer_dagger","patrolMend"], // 黑暗妖精巡守 Lv38
-    ["pirate_drake","wpn_wanderer_dagger","drakeTide"], // 德雷克 Lv42
-    ["nm_025","wpn_shadow_dagger","shadowSeal"], // 影魔 Lv41
-    ["pride_dark_succubus_queen","wpn_shadow_dagger","nightKiss"], // 暗黑思克巴女皇 Lv53
-    ["sr_kamaitachi","wpn_jade_dagger","venomHunt"], // 鎌鼬 Lv65
-    ["tikal_boss_f","wpn_jade_dagger","serpentVenom"], // 提卡爾杰弗雷庫(雌) Lv70
+    ["nm_022","wpn_steel_dagger","steelChisel",null, { dmgS: -1, dmgL: 3, hit: 1, dmgBonus: -1 }], // 鋼鐵高崙 Lv35
+    ["lava_golem","wpn_steel_dagger","moltenEdge",null, { dmgS: 1, dmgL: -1, hit: -2, dmgBonus: 1 }], // 熔岩高崙 Lv43
+    ["de_gate_patrol","wpn_wanderer_dagger","patrolMend",null, { dmgS: 3, dmgL: -1, hit: -1 }], // 黑暗妖精巡守 Lv38
+    ["pirate_drake","wpn_wanderer_dagger","drakeTide",null, { dmgS: -3, dmgL: -1, dmgBonus: 1 }], // 德雷克 Lv42
+    ["nm_025","wpn_shadow_dagger","shadowSeal",null, { dmgS: 1, dmgL: -1, hit: 2, dmgBonus: -1 }], // 影魔 Lv41
+    ["pride_dark_succubus_queen","wpn_shadow_dagger","nightKiss",null, { dmgL: -2, hit: -1, dmgBonus: 1 }], // 暗黑思克巴女皇 Lv53
+    ["sr_kamaitachi","wpn_jade_dagger","venomHunt",null, { dmgS: 4, dmgL: -2, hit: -1 }], // 鎌鼬 Lv65
+    ["tikal_boss_f","wpn_jade_dagger","serpentVenom",null, { dmgS: -5, dmgL: 1, dmgBonus: 1 }], // 提卡爾杰弗雷庫(雌) Lv70
 ];
 (function initRelicEquipmentVariants() {
     const positive = value => Number.isFinite(value) ? Math.max(0, value) : 0;
@@ -2608,7 +2611,7 @@ const RELIC_EQUIPMENT_VARIANTS = [
         }
     }
 
-    for (const [mobId, baseId, effectKey, role] of RELIC_EQUIPMENT_VARIANTS) {
+    for (const [mobId, baseId, effectKey, role, adjust = {}] of RELIC_EQUIPMENT_VARIANTS) {
         const mob = DB.mobs[mobId], base = DB.items[baseId];
         if (!mob || !base || base.relic || base.legend || !['wpn', 'arm', 'acc'].includes(base.type)
             || base.isArrow || base.slot === 'petwpn' || base.slot === 'petarm')
@@ -2628,7 +2631,8 @@ const RELIC_EQUIPMENT_VARIANTS = [
         // 只增加已知正向能力；原型的技能、機率、負面效果與裝備條件完整保留。
         const add = (key, amount) => {
             const value = Number(item[key]) || 0;
-            if (amount > 0 && value >= 0) item[key] = value + amount;
+            const bonus = amount + (adjust[key] || 0);
+            if (bonus > 0 && value >= 0) item[key] = value + bonus;
         };
         if (base.type === 'wpn') {
             add('dmgS', Math.ceil(power / 20)); add('dmgL', Math.ceil(power / 20));

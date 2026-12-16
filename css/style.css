@@ -1111,7 +1111,8 @@
     #login-anim-image { top:47.8125cqw; height:27.1875cqw; }
     #login-title-layer { top:10.6cqw; }
     #login-title-layer h1 { font-size:8.1cqw; }
-    #login-update-notes { width:86%; font-size:5.1cqw; line-height:1.32; }
+    #login-update-notes { width:86%; font-size:5.1cqw; line-height:1.24; }
+    #login-update-notes li + li { margin-top:.18em; }
     #login-meta-layer { top:42.2cqw; transform:translateY(-100%); left:5.5%; width:26.1%; container-type:inline-size; }
     #login-version { margin-bottom:1%; font-size:8.1cqw !important; line-height:1.2; }
     #login-disclaimer { font-size:5.25cqw !important; line-height:1.25; }

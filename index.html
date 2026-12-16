@@ -14,7 +14,7 @@
     <title>放置天堂 - 單機完整版</title>
     <link rel="icon" type="image/png" href="assets/favicon.png">   <!-- 🖼️ 瀏覽器分頁圖示(favicon)：把你的圖放到 assets/favicon.png 即生效；可改 href 路徑或副檔名(.ico/.svg) -->
 
-    <link rel="stylesheet" href="css/style.css?v=v3.9-login-frame-3">
+    <link rel="stylesheet" href="css/style.css?v=v4.0-login-frame-1">
     <link rel="stylesheet" href="css/floating-ui.css?v=v3.5.100-audit-tail">
     <link rel="stylesheet" href="css/tailwind-built.css"><!-- 🔧 預編譯 Tailwind（取代執行期 JIT tailwind.js）：只含實際用到的 class，省 407KB runtime + 移除持續掃描 DOM 的成本。置於 style.css 之後以保留原 cascade（utility 平手時勝過自訂 class，與舊 JIT 注入順序一致） -->
 </head>
@@ -35,6 +35,7 @@
                 <li>增加新防具套裝</li>
                 <li>平衡裝備與怪物能力</li>
                 <li>嘗試增加新模式(基於瘋狂席琳模式的怪物技能與特性調整而非單純數值增加)</li>
+                <li>微調部分數值完全相同的遺物</li>
             </ol>
         </div>
 
@@ -47,7 +48,7 @@
 
         <div id="login-meta-layer">
             <!-- 🏷️ 版本號由 js/14 window.onload 依 GAME_VERSION 填入；後備文字同步本次發布版本。 -->
-            <div id="login-version" class="text-center text-sm text-slate-300 font-medium tracking-wide select-none">v3.9</div>
+            <div id="login-version" class="text-center text-sm text-slate-300 font-medium tracking-wide select-none">v4.0</div>
             <div id="login-disclaimer" class="text-center text-xs text-slate-400 leading-relaxed mx-auto">本遊戲為非官方免費同人作品，絕無營利意圖；遊戲內圖片與音樂版權歸原權利方 NCSOFT 所有，其餘程式為獨立開發，嚴禁商業販售。</div>
         </div>
       </div>
@@ -579,8 +580,8 @@
     </script>
 
     <script src="js/anim-manifest.js?v=v3.8.12-necro-relics"></script>
-    <script src="js/00-data.js?v=v3.9-armor-desc-1"></script>
-<script src="js/01-drops-config.js?v=v3.9-dagger-relics-1"></script>
+    <script src="js/00-data.js?v=v4.0-1"></script>
+<script src="js/01-drops-config.js?v=v3.9-relic-stats-1"></script>
 <script src="js/02-stats-recompute.js?v=v3.9-inferno-2"></script>
     <script src="js/03-combat-core.js?v=v3.9-inferno-2"></script>
     <script src="js/04-combat-attack.js?v=v3.9-inferno-2"></script>
